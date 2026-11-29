@@ -4,7 +4,7 @@
 const S = window.SDJ;
 if (!S || !S.lib) return;
 const { h, seg, stat, store, tok, rr, makeCanvas, overlay, GAME_KEYS } = S;
-const { rafLoop, keyState, best, loadThree, make3D, rand, irand, shuffle } = S.lib;
+const { rafLoop, keyState, best, loadThree, make3D, rand, irand, shuffle, touchPads } = S.lib;
 const PCOL = ["--coral", "--sun", "--teal", "--violet"];
 const PNAME = ["Rouge", "Jaune", "Vert", "Violet"];
 const countSeg = (n, min, onPick) => seg([[2, "2 joueurs"], [3, "3"], [4, "4"]].filter(([v]) => v >= min), n, onPick);
@@ -71,7 +71,10 @@ function mountSumo(stage) {
   const status = h("div", { class: "status", "aria-live": "polite" });
   const keys = keyState({ z: "u0", w: "u0", s: "d0", q: "l0", a: "l0", d: "r0", ArrowUp: "u1", ArrowDown: "d1", ArrowLeft: "l1", ArrowRight: "r1", i: "u2", k: "d2", j: "l2", l: "r2", "8": "u3", "5": "d3", "4": "l3", "6": "r3", " ": "go" });
   const statsBox = h("div", { class: "stats" });
+  const SUMO_KEYS = [["z", "s", "q", "d"], ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"], ["i", "k", "j", "l"], ["8", "5", "4", "6"]];
+  const tp = touchPads(c);
   function setup() {
+    tp.set(Array.from({ length: n }, (_, i) => ({ name: PNAME[i], col: PCOL[i], up: SUMO_KEYS[i][0], down: SUMO_KEYS[i][1], left: SUMO_KEYS[i][2], right: SUMO_KEYS[i][3] })));
     statsBox.textContent = ""; score = Array(4).fill(0);
     for (let i = 0; i < 4; i++) { sEls[i].set(0); sEls[i].el.querySelector("small").textContent = PNAME[i] + (i >= n ? " (ordi)" : ""); if (i < n || bots) statsBox.append(sEls[i].el); }
     status.textContent = "Pousse les autres hors de la glace. Rouge : Z Q S D. Jaune : flèches. Vert : I J K L. Violet : 8 4 5 6. Espace pour commencer.";
@@ -142,7 +145,7 @@ function mountSumo(stage) {
   stage.append(h("div", { class: "bar" },
     seg([[1, "1 joueur"], [2, "2"], [3, "3"], [4, "4"]], n, (v) => { n = v; store.set("sumo-n", v); setup(); }),
     seg([[true, "Avec ordis"], [false, "Sans ordis"]], bots, (v) => { bots = v; store.set("sumo-bots", v); setup(); })),
-    statsBox, h("div", { class: "canvas-box" }, c), status, h("p", { class: "touch-only game-help" }, "Ce jeu se joue au clavier : jusqu'à quatre joueurs sur le même ordinateur."));
+    statsBox, h("div", { class: "canvas-box" }, c), status, tp.el, h("p", { class: "touch-only game-help" }, "Touche la glace pour commencer. À plusieurs, chacun prend un coin de l'écran."));
   c.style.margin = "0 auto";
   setup();
   const stop = rafLoop(step);

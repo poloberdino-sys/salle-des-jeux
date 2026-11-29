@@ -454,7 +454,10 @@ function mountChars(stage) {
   state = "ready"; spawn();
   const charsSeg = seg([["deux", "À deux"], ["ordi", "Contre l'ordi"]], mode, (v) => { mode = v; store.set("chars-mode", v); score = [0, 0]; s1.set(0); s2.set(0); state = "ready"; spawn(); s2.el.querySelector("small").textContent = v === "ordi" ? "Ordi" : "Jaune"; });
   s2.el.querySelector("small").textContent = mode === "ordi" ? "Ordi" : "Jaune";
-  stage.append(h("div", { class: "bar" }, charsSeg), h("div", { class: "stats" }, s1.el, s2.el), h("div", { class: "canvas-box" }, c), status, h("p", { class: "touch-only game-help" }, "Ce jeu se joue au clavier pour l'instant."));
+  const tp = touchPads(c);
+  const pads = () => tp.set([{ name: "Rouge", col: "--coral", up: "z", down: "s", left: "q", right: "d", fire: "f" }].concat(mode === "ordi" ? [] : [{ name: "Jaune", col: "--sun", up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", fire: "Enter" }]));
+  pads(); charsSeg.addEventListener("click", () => setTimeout(pads));
+  stage.append(h("div", { class: "bar" }, charsSeg), h("div", { class: "stats" }, s1.el, s2.el), h("div", { class: "canvas-box" }, c), status, tp.el, h("p", { class: "touch-only game-help" }, "Touche le terrain pour commencer."));
   c.style.margin = "0 auto";
   const stop = rafLoop(step);
   return () => { stop(); keys.off(); };
@@ -609,10 +612,47 @@ function mountTrainees(stage) {
   const lab = () => { s2.el.querySelector("small").textContent = mode === "ordi" ? "Ordi" : "Jaune"; };
   const trailSeg = seg([["deux", "À deux"], ["ordi", "Contre l'ordi"]], mode, (v) => { mode = v; store.set("trail-mode", v); score = [0, 0]; s1.set(0); s2.set(0); state = "ready"; round(); lab(); });
   lab();
-  stage.append(h("div", { class: "bar" }, trailSeg), h("div", { class: "stats" }, s1.el, s2.el), h("div", { class: "canvas-box" }, c), status, h("p", { class: "touch-only game-help" }, "Ce jeu se joue au clavier pour l'instant."));
+  const tp = touchPads(c);
+  const pads = () => tp.set(mode === "ordi" ? [{ name: "Rouge", col: "--coral", up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" }]
+    : [{ name: "Rouge", col: "--coral", up: "z", down: "s", left: "q", right: "d" }, { name: "Jaune", col: "--sun", up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" }]);
+  pads(); trailSeg.addEventListener("click", () => setTimeout(pads));
+  stage.append(h("div", { class: "bar" }, trailSeg), h("div", { class: "stats" }, s1.el, s2.el), h("div", { class: "canvas-box" }, c), status, tp.el, h("p", { class: "touch-only game-help" }, "Touche le terrain pour commencer."));
   c.style.margin = "0 auto";
   const stop = rafLoop(step);
   return () => { stop(); document.removeEventListener("keydown", onKey); };
+}
+
+
+/* Boutons tactiles : envoient les mêmes touches que le clavier, pour jouer sur téléphone ou tablette. */
+function sendKey(key, type) { document.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true })); }
+function touchPads(startEl) {
+  const el = h("div", { class: "tpads touch-only" });
+  if (startEl) startEl.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") { sendKey(" ", "keydown"); sendKey(" ", "keyup"); } });
+  function btn(label, key, cls, aria) {
+    const b = h("button", { type: "button", class: cls, "aria-label": aria }, label);
+    let held = false;
+    const up = () => { if (held) { held = false; b.classList.remove("on"); sendKey(key, "keyup"); } };
+    b.addEventListener("pointerdown", (e) => { e.preventDefault(); try { b.releasePointerCapture(e.pointerId); } catch (x) { /* rien */ } held = true; b.classList.add("on"); sendKey(key, "keydown"); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(t => b.addEventListener(t, up));
+    b.addEventListener("contextmenu", (e) => e.preventDefault());
+    return b;
+  }
+  function set(players) {
+    el.textContent = "";
+    el.classList.toggle("many", players.length > 2);
+    players.forEach(p => {
+      const pad = h("div", { class: "tpad", style: "--pc: var(" + p.col + ")" });
+      const dp = h("div", { class: "dpad" });
+      if (p.up) dp.append(btn("▲", p.up, "up", "Haut"));
+      dp.append(btn("◀", p.left, "left", "Gauche"));
+      if (p.down) dp.append(btn("▼", p.down, "down", "Bas"));
+      dp.append(btn("▶", p.right, "right", "Droite"));
+      pad.append(h("b", {}, p.name), dp);
+      if (p.fire) pad.append(btn(p.fireLabel || "Tir", p.fire, "fire", p.fireLabel || "Tirer"));
+      el.append(pad);
+    });
+  }
+  return { el, set };
 }
 
 /* ===== Chargement de la 3D ===== */
@@ -824,7 +864,7 @@ function mountLaby(stage) {
   return () => { dead = true; cleanup(); };
 }
 
-S.lib = { rafLoop, keyState, best, loadThree, make3D, rand, irand, shuffle };
+S.lib = { rafLoop, keyState, best, loadThree, make3D, rand, irand, shuffle, touchPads, sendKey };
 
 /* ===== Styles propres à ce lot ===== */
 const css = `
