@@ -14,10 +14,15 @@ function rafLoop(step) {
   return () => { on = false; cancelAnimationFrame(id); };
 }
 function keyState(map) {
-  const k = {};
+  const k = {}, t = {};
   const on = (e) => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (map[key] !== undefined) { if (GAME_KEYS.has(e.key) || e.key === "Enter") e.preventDefault(); k[map[key]] = e.type === "keydown"; }
+    if (map[key] === undefined) return;
+    if (GAME_KEYS.has(e.key) || e.key === "Enter") e.preventDefault();
+    const n = map[key];
+    if (e.type === "keydown") { k[n] = true; t[n] = performance.now(); }
+    else if (performance.now() - (t[n] || 0) < 60) setTimeout(() => { if (performance.now() - t[n] >= 60) k[n] = false; }, 60);
+    else k[n] = false;
   };
   document.addEventListener("keydown", on); document.addEventListener("keyup", on);
   return { k, off: () => { document.removeEventListener("keydown", on); document.removeEventListener("keyup", on); } };
@@ -789,6 +794,8 @@ function mountLaby(stage) {
   }).catch(() => { status.textContent = "La 3D n'a pas pu se charger. Vérifie ta connexion puis recharge la page."; });
   return () => { dead = true; cleanup(); };
 }
+
+S.lib = { rafLoop, keyState, best, loadThree, make3D, rand, irand, shuffle };
 
 /* ===== Styles propres à ce lot ===== */
 const css = `
