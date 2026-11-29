@@ -386,6 +386,7 @@ function mountCompte(stage) {
     e.preventDefault();
     const p = pseudo.value.trim();
     if (!PSEUDO_RE.test(p)) { msg.textContent = "Le pseudo doit faire 3 à 16 caractères : lettres, chiffres, - ou _."; return; }
+    if (mode === "signup" && badWord(p.replace(/[_-]/g, " "))) { msg.textContent = "Choisis un autre pseudo, celui-ci contient un mot interdit."; return; }
     if (pw.value.length < 6) { msg.textContent = "Le mot de passe doit faire au moins 6 caractères."; return; }
     submit.disabled = true; msg.textContent = mode === "signup" ? "Création du compte…" : "Connexion…";
     try { if (mode === "signup") await api.signUp(p, pw.value); else await api.signIn(p, pw.value); await refreshMe(); location.hash = "en-ligne"; }
@@ -557,8 +558,7 @@ function mountPartie(stage, code) {
    Discussion libre seulement entre amis acceptés. Avec les autres joueurs d'une partie,
    seulement des messages tout faits. Bloquer, signaler et filtre de mots partout. */
 const PRESETS = ["Salut !", "Bonne chance !", "Bien joué !", "Oups !", "Je réfléchis…", "Merci !", "Revanche ?", "GG !"];
-const BAD = /(^|[^a-z])(con|conne|connard|connasse|salop|salope|pute|putain|encule|batard|merde|nique|niquer|ntm|fdp|tg|ta gueule|pd|gouine|negre|bouffon|abruti|debile|cretin|chier|bite|couille|couilles|suce|sexe|porn|porno|fuck|shit|bitch|dick|cunt|nigger|nigga|whore|slut|kys|creve)([^a-z]|$)/;
-const badWord = (t) => BAD.test(t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e").replace(/@/g, "a").replace(/\$/g, "s"));
+const badWord = (SDJ.lib && SDJ.lib.badWord) || (() => false);
 let social = { links: [], blocked: [] };
 async function loadSocial() { try { social = await api.social(); } catch (e) { /* garde l'ancien */ } return social; }
 function relation(id) {
@@ -779,13 +779,13 @@ document.head.append(h("style", {}, `
 .board-col { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
 `));
 
-window.SDJ_ROUTES = {
+window.SDJ_ROUTES = Object.assign(window.SDJ_ROUTES || {}, {
   "compte": { title: "Ton compte", help: "Un compte te permet de jouer en ligne et d'apparaître au classement.", mount: mountCompte },
   "en-ligne": { title: "Salon en ligne", help: "Partie rapide avec des joueurs au hasard, ou partie privée avec un code à partager.", mount: mountSalon },
   "partie": { title: "Partie en ligne", help: "", mount: mountPartie },
   "amis": { title: "Mes amis", help: "Ajoute des amis avec leur pseudo pour discuter avec eux.", mount: mountAmis },
   "discussion": { title: "Discussion", help: "Seulement entre amis. Les gros mots sont bloqués.", mount: mountDiscussion }
-};
+});
 api.onAuth(() => refreshMe());
 setInterval(async () => { if (me && !document.hidden) { await loadSocial(); header(); } }, 30000);
 refreshMe().then(() => SDJ.route());

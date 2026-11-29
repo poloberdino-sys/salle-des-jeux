@@ -655,6 +655,11 @@ function touchPads(startEl) {
   return { el, set };
 }
 
+
+/* Filtre de mots (pseudos, noms de jeux, messages) */
+const BAD = /(^|[^a-z])(con|conne|connard|connasse|salop|salope|pute|putain|encule|batard|merde|nique|niquer|ntm|fdp|tg|ta gueule|pd|gouine|negre|bouffon|abruti|debile|cretin|chier|bite|couille|couilles|suce|sexe|porn|porno|fuck|shit|bitch|dick|cunt|nigger|nigga|whore|slut|kys|creve)([^a-z]|$)/;
+const badWord = (t) => BAD.test(String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e").replace(/@/g, "a").replace(/\$/g, "s"));
+
 /* ===== Chargement de la 3D ===== */
 let threeP = null;
 function loadThree() {
@@ -864,7 +869,7 @@ function mountLaby(stage) {
   return () => { dead = true; cleanup(); };
 }
 
-S.lib = { rafLoop, keyState, best, loadThree, make3D, rand, irand, shuffle, touchPads, sendKey };
+S.lib = { rafLoop, keyState, best, loadThree, make3D, rand, irand, shuffle, touchPads, sendKey, badWord };
 
 /* ===== Styles propres à ce lot ===== */
 const css = `
@@ -933,13 +938,13 @@ const art = {
   { id: "navale", title: "Bataille navale", players: ["solo"], genre: "Réflexion", color: "--sky", tags: ["Stratégie", "Contre l'ordi"], drawArt: art.navale,
     desc: "Trouve et coule les cinq bateaux de l'ordinateur avant qu'il ne coule les tiens.",
     help: "Clique une case de la grille ennemie pour tirer. Touché, tu rejoues. L'ordi vise autour de ce qu'il a touché.", mount: mountNavale },
-  { id: "chars", title: "Chars à deux", players: ["deux", "solo"], genre: "Arcade", color: "--coral", tags: ["À deux", "Clavier"], drawArt: art.chars,
+  { id: "chars", title: "Chars à deux", players: ["deux", "solo"], genre: "Arcade", color: "--coral", tags: ["À deux ou ordi", "Clavier ou tactile"], drawArt: art.chars,
     desc: "Deux chars, des murs, des obus qui rebondissent. Le premier à toucher l'autre cinq fois gagne.",
     help: "Rouge : Z Q S D et F pour tirer. Jaune : flèches et Entrée (ou L) pour tirer. Contre l'ordi, tu es Rouge. Les obus rebondissent deux fois sur les murs.", mount: mountChars },
   { id: "palet", title: "Palet glissant", players: ["deux", "solo"], genre: "Sport", color: "--teal", tags: ["À deux", "Tactile"], drawArt: art.palet,
     desc: "Tape dans le palet et marque dans le but adverse. Se joue au doigt sur tablette, ou contre l'ordi.",
     help: "À deux : Z Q S D à gauche, flèches à droite, ou un doigt chacun sur sa moitié. Contre l'ordi : souris ou doigt.", mount: mountPalet },
-  { id: "trainees", title: "Traînées", players: ["deux", "solo"], genre: "Arcade", color: "--violet", tags: ["À deux", "Clavier"], drawArt: art.trainees,
+  { id: "trainees", title: "Traînées", players: ["deux", "solo"], genre: "Arcade", color: "--violet", tags: ["À deux ou ordi", "Clavier ou tactile"], drawArt: art.trainees,
     desc: "Chaque joueur laisse une traînée derrière lui. Le premier qui percute un mur ou une traînée perd la manche.",
     help: "Rouge : Z Q S D. Jaune : flèches. Contre l'ordi, tu es Rouge et les deux jeux de touches marchent. Espace pour commencer. Premier à 5 manches.", mount: mountTrainees },
   { id: "couloir", title: "Couloir 3D", players: ["solo"], genre: "Arcade", dim: "3D", color: "--coral", tags: ["3D", "Course", "Record"], drawArt: art.couloir,

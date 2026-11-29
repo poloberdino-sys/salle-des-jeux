@@ -655,7 +655,7 @@ const art = {
   { id: "sprint", title: "Sprint à 4", players: ["solo", "deux", "groupe"], genre: "Adresse", color: "--coral", tags: ["2 à 4 joueurs", "Tactile"], drawArt: art.sprint,
     desc: "Chaque joueur a sa touche. Tape le plus vite possible pour faire avancer ton pion jusqu'à l'arrivée.",
     help: "Touches S, G, K et P, ou chacun sa zone sur tablette. Compte à rebours de 3 secondes avant le départ.", mount: mountSprint },
-  { id: "sumo", title: "Sumo glacé", players: ["solo", "deux", "groupe"], genre: "Arcade", color: "--sky", tags: ["1 à 4 joueurs", "Clavier"], drawArt: art.sumo,
+  { id: "sumo", title: "Sumo glacé", players: ["solo", "deux", "groupe"], genre: "Arcade", color: "--sky", tags: ["1 à 4 joueurs", "Clavier ou tactile"], drawArt: art.sumo,
     desc: "Une patinoire qui rétrécit et jusqu'à quatre palets. Pousse les autres dehors, le dernier debout gagne la manche.",
     help: "Rouge : Z Q S D. Jaune : flèches. Vert : I J K L. Violet : 8 4 5 6. Les places vides sont prises par des ordis si tu veux. Premier à 3 manches.", mount: mountSumo },
   { id: "echelles", title: "Échelles et toboggans", players: ["deux", "groupe", "solo"], genre: "Réflexion", color: "--teal", tags: ["2 à 4 joueurs", "Dé"], drawArt: art.echelles,
