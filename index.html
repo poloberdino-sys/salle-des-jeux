@@ -1380,7 +1380,16 @@ function route() {
   document.getElementById("game-help").textContent = g.help;
   cleanup = g.mount(stageEl);
   if (window.SDJ_ONLINE_GAMES && window.SDJ_ONLINE_GAMES.includes(g.id)) {
-    stageEl.prepend(h("div", { class: "bar online-bar" }, h("a", { class: "btn", href: "#en-ligne-" + g.id }, "Jouer en ligne"), h("span", { class: "game-help" }, "Partie rapide avec des joueurs au hasard, ou partie privée avec un code.")));
+    stageEl.prepend(h("div", { class: "bar online-bar" },
+      h("a", { class: "btn", href: "#en-ligne-" + g.id + "~prive" }, "Partie privée avec un ami"),
+      h("a", { class: "btn ghost", href: "#en-ligne-" + g.id + "~rapide" }, "En ligne au hasard"),
+      h("span", { class: "game-help" }, "Partie privée : tu reçois un code à envoyer à ton ami.")));
+  } else if (window.SDJ_ONLINE_GAMES && g.players.some(p => p === "deux" || p === "groupe")) {
+    stageEl.prepend(h("div", { class: "bar online-bar" }, h("span", { class: "game-help" }, "Ce jeu se joue à plusieurs sur le même écran. "),
+      h("a", { class: "btn ghost small", href: "#en-ligne" }, "Voir les jeux en ligne")));
+  } else if (!window.SDJ_ONLINE_GAMES && !/github\.io$/.test(location.hostname) && g.players.includes("ligne")) {
+    stageEl.prepend(h("div", { class: "bar online-bar" }, h("a", { class: "btn", href: "https://poloberdino-sys.github.io/salle-des-jeux/#" + g.id, target: "_blank", rel: "noopener" }, "Jouer en ligne sur le site"),
+      h("span", { class: "game-help" }, "Cet aperçu ne contient pas le jeu en ligne.")));
   }
   window.scrollTo(0, 0);
 }
@@ -1391,6 +1400,14 @@ if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEven
 new MutationObserver(redrawArt).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(redrawArt);
 route();
+setTimeout(() => {
+  if (window.SDJ_ONLINE_GAMES) return;
+  const slot = document.getElementById("account-slot");
+  if (!slot) return;
+  slot.textContent = "";
+  if (/github\.io$/.test(location.hostname)) slot.append(h("span", {}, "Jeu en ligne indisponible : recharge la page ou désactive le bloqueur de pub."));
+  else slot.append(h("a", { class: "acct-link", href: "https://poloberdino-sys.github.io/salle-des-jeux/", target: "_blank", rel: "noopener" }, "Jouer en ligne sur le site"));
+}, 4000);
 })();
 </script>
 <script src="games/lot1.js"></script>

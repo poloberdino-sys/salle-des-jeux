@@ -389,7 +389,7 @@ function mountCompte(stage) {
     if (mode === "signup" && badWord(p.replace(/[_-]/g, " "))) { msg.textContent = "Choisis un autre pseudo, celui-ci contient un mot interdit."; return; }
     if (pw.value.length < 6) { msg.textContent = "Le mot de passe doit faire au moins 6 caractères."; return; }
     submit.disabled = true; msg.textContent = mode === "signup" ? "Création du compte…" : "Connexion…";
-    try { if (mode === "signup") await api.signUp(p, pw.value); else await api.signIn(p, pw.value); await refreshMe(); location.hash = "en-ligne"; }
+    try { if (mode === "signup") await api.signUp(p, pw.value); else await api.signIn(p, pw.value); await refreshMe(); let next = "en-ligne"; try { next = sessionStorage.getItem("sdj-after-login") || next; sessionStorage.removeItem("sdj-after-login"); } catch (e) { /* rien */ } location.hash = next; }
     catch (ex) { msg.textContent = ex.message; submit.disabled = false; }
   });
   stage.append(h("div", { class: "bar" }, seg([["signup", "Créer un compte"], ["signin", "J'ai déjà un compte"]], mode, (v) => {
@@ -398,8 +398,10 @@ function mountCompte(stage) {
 }
 
 /* Salon */
-function mountSalon(stage, preset) {
-  if (!me) { location.hash = "compte"; return; }
+function mountSalon(stage, presetRaw) {
+  if (!me) { try { sessionStorage.setItem("sdj-after-login", location.hash.slice(1)); } catch (e) { /* rien */ } location.hash = "compte"; return; }
+  const [preset, action] = String(presetRaw || "").split("~");
+  if (action) history.replaceState(null, "", "#en-ligne-" + preset);
   let alive = true, timer = null;
   let game = RULES[preset] ? preset : SDJ.store.get("online-game", "quatre");
   if (!RULES[game]) game = "quatre";
@@ -475,12 +477,13 @@ function mountSalon(stage, preset) {
     h("div", { class: "panel" }, h("h3", {}, "Parties qui attendent des joueurs"), openList),
     h("div", { class: "panel" }, h("h3", {}, "Classement"), rank));
   refresh();
+  if (action === "prive") create(false); else if (action === "rapide") quick();
   return () => { alive = false; clearTimeout(timer); };
 }
 
 /* Partie */
 function mountPartie(stage, code) {
-  if (!me) { location.hash = "compte"; return; }
+  if (!me) { try { sessionStorage.setItem("sdj-after-login", location.hash.slice(1)); } catch (e) { /* rien */ } location.hash = "compte"; return; }
   let party = null, names = {}, alive = true, poll = null, sending = false;
   const seats = h("div", { class: "seats" }), boardBox = h("div", { class: "board-box" });
   const status = h("div", { class: "status", "aria-live": "polite" }, "Chargement de la partie…"), actions = h("div", { class: "bar" });
