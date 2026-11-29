@@ -13,7 +13,10 @@ const dot = (i) => h("span", { class: "dot", style: "background:var(" + PCOL[i] 
 /* ===== Sprint à 4 ===== */
 function mountSprint(stage) {
   const KEYS = ["s", "g", "k", "p"];
-  let n = store.get("sprint-n", 4), pos, state, t0, winner;
+  let n = store.get("sprint-n", 2), bots = store.get("sprint-bots", false), pos, state, t0, winner, botNext = [];
+  const runners = () => (bots || n === 1) ? 4 : n;
+  const isBot = (i) => i >= n;
+  const who = (i) => PNAME[i] + (isBot(i) ? " (ordi)" : "");
   const W = 640, H = 300, GOAL = 60;
   const { c, ctx } = makeCanvas(W, H);
   const status = h("div", { class: "status", "aria-live": "polite" });
@@ -26,32 +29,34 @@ function mountSprint(stage) {
       zones.append(b);
     }
   }
-  function reset() { pos = Array(n).fill(0); state = "ready"; winner = -1; status.textContent = "Chacun tape sur sa touche le plus vite possible : " + KEYS.slice(0, n).map((k, i) => PNAME[i] + " = " + k.toUpperCase()).join(", ") + ". Sur tablette, chacun tape sa zone."; buildZones(); }
+  function reset() { pos = Array(runners()).fill(0); botNext = pos.map(() => 0); state = "ready"; winner = -1; status.textContent = "Chacun tape sur sa touche le plus vite possible : " + KEYS.slice(0, n).map((k, i) => PNAME[i] + " = " + k.toUpperCase()).join(", ") + ". Sur tablette, chacun tape sa zone."; buildZones(); }
   function press(i) {
     if (state === "ready") { state = "count"; t0 = performance.now(); return; }
     if (state === "over") { reset(); return; }
-    if (state !== "run" || i >= n) return;
+    if (state !== "run" || i >= runners()) return;
     pos[i]++;
-    if (pos[i] >= GOAL) { state = "over"; winner = i; status.textContent = PNAME[i] + " gagne la course en " + ((performance.now() - t0 - 3000) / 1000).toFixed(2) + " s ! Une touche pour rejouer."; }
+    if (pos[i] >= GOAL) { state = "over"; winner = i; status.textContent = who(i) + " gagne la course en " + ((performance.now() - t0 - 3000) / 1000).toFixed(2) + " s ! Une touche pour rejouer."; }
   }
   const onKey = (e) => { if (e.repeat) return; const i = KEYS.indexOf(e.key.toLowerCase()); if (i >= 0) press(i); else if (e.key === " ") { e.preventDefault(); press(-1); } };
   document.addEventListener("keydown", onKey);
   function draw() {
     if (state === "count" && performance.now() - t0 >= 3000) state = "run";
+    if (state === "run") { const now = performance.now(); for (let i = n; i < runners(); i++) if (now >= botNext[i]) { botNext[i] = now + 105 + Math.random() * 75 + i * 6; press(i); if (state !== "run") break; } }
     ctx.fillStyle = tok("--board"); ctx.fillRect(0, 0, W, H);
-    const lane = H / n;
-    for (let i = 0; i < n; i++) {
+    const R = runners(), lane = H / R;
+    for (let i = 0; i < R; i++) {
       ctx.fillStyle = tok("--board-dim"); ctx.fillRect(0, i * lane + lane - 2, W, 2);
       const x = 30 + (W - 90) * pos[i] / GOAL, y = i * lane + lane / 2;
       ctx.fillStyle = tok(PCOL[i]); ctx.beginPath(); ctx.arc(x, y, Math.min(18, lane / 3), 0, 7); ctx.fill();
-      ctx.fillStyle = tok("--board"); ctx.font = "700 14px " + tok("--f-body"); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(KEYS[i].toUpperCase(), x, y + 1);
+      ctx.fillStyle = tok("--board"); ctx.font = "700 14px " + tok("--f-body"); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(isBot(i) ? "⚙" : KEYS[i].toUpperCase(), x, y + 1);
     }
     for (let y = 0; y < H; y += 12) { ctx.fillStyle = (y / 12) % 2 ? tok("--board-ink") : tok("--board"); ctx.fillRect(W - 40, y, 8, 12); }
     if (state === "ready") overlay(ctx, W, H, "SPRINT", "Une touche de joueur pour lancer le compte à rebours");
     if (state === "count") { const k = 3 - Math.floor((performance.now() - t0) / 1000); ctx.fillStyle = tok("--sun"); ctx.font = "90px " + tok("--f-display"); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(Math.max(1, k)), W / 2, H / 2); }
-    if (state === "over") overlay(ctx, W, H, PNAME[winner].toUpperCase() + " GAGNE", "Une touche pour rejouer");
+    if (state === "over") overlay(ctx, W, H, PNAME[winner].toUpperCase() + (isBot(winner) ? " (ORDI)" : "") + " GAGNE", "Une touche pour rejouer");
   }
-  stage.append(h("div", { class: "bar" }, countSeg(n, 2, (v) => { n = v; store.set("sprint-n", v); reset(); })), h("div", { class: "canvas-box" }, c), zones, status);
+  stage.append(h("div", { class: "bar" }, seg([[1, "1 joueur"], [2, "2"], [3, "3"], [4, "4"]], n, (v) => { n = v; store.set("sprint-n", v); reset(); }),
+    seg([[true, "Avec ordis"], [false, "Sans ordis"]], bots, (v) => { bots = v; store.set("sprint-bots", v); reset(); })), h("div", { class: "canvas-box" }, c), zones, status);
   c.style.margin = "0 auto"; reset();
   const stop = rafLoop(draw);
   return () => { stop(); document.removeEventListener("keydown", onKey); };
@@ -194,22 +199,46 @@ function mountEchelles(stage) {
 /* ===== Paires en famille ===== */
 function mountFamille(stage) {
   const SYM = ["🐸","🦁","🐼","🐝","🦋","🐳","🍒","🍋","🍩","🎸","🎲","⚽","🌈","⭐","🚲","🎁","🧩","🪁"];
-  let n = store.get("fam-n", 3), deck, open, lock, turn, score, found;
+  let n = store.get("fam-n", 3), bots = store.get("fam-bots", false), deck, open, lock, turn, score, found, cards = [], mem = new Map(), botTimer = null;
+  const isBot = (i) => bots && i > 0;
+  const who = (i) => PNAME[i] + (isBot(i) ? " (ordi)" : "");
   const status = h("div", { class: "status", "aria-live": "polite" });
   const grid = h("div", { class: "pairs" }), statsBox = h("div", { class: "stats" });
   let sEls = [];
   function reset() {
     deck = shuffle(SYM.slice()).slice(0, 18); deck = shuffle(deck.concat(deck));
     open = []; lock = false; turn = 0; score = Array(n).fill(0); found = 0;
-    statsBox.textContent = ""; sEls = Array.from({ length: n }, (_, i) => { const s = stat(PNAME[i], 0); s.el.style.color = "var(" + PCOL[i] + ")"; statsBox.append(s.el); return s; });
+    statsBox.textContent = ""; sEls = Array.from({ length: n }, (_, i) => { const s = stat(who(i), 0); s.el.style.color = "var(" + PCOL[i] + ")"; statsBox.append(s.el); return s; });
     grid.style.gridTemplateColumns = "repeat(6, 1fr)"; grid.style.maxWidth = "560px"; grid.textContent = "";
-    deck.forEach((sym) => { const b = h("button", { type: "button", class: "pcard", "aria-label": "Carte cachée" }, h("span", { class: "face backf", "aria-hidden": "true" }), h("span", { class: "face front" }, sym)); b.addEventListener("click", () => flip(b, sym)); grid.append(b); });
+    clearTimeout(botTimer); mem = new Map(); cards = [];
+    deck.forEach((sym, i) => { const b = h("button", { type: "button", class: "pcard", "aria-label": "Carte cachée" }, h("span", { class: "face backf", "aria-hidden": "true" }), h("span", { class: "face front" }, sym)); b.addEventListener("click", () => { if (!isBot(turn)) flip(b, sym); }); grid.append(b); cards.push(b); });
     say();
   }
-  function say() { status.textContent = ""; status.append(dot(turn), " Au tour de " + PNAME[turn] + ". Une paire trouvée = un point et on rejoue."); sEls.forEach((s, i) => s.el.classList.toggle("now", i === turn)); }
+  function say() {
+    status.textContent = ""; status.append(dot(turn), " Au tour de " + who(turn) + (isBot(turn) ? "…" : ". Une paire trouvée = un point et on rejoue.")); sEls.forEach((s, i) => s.el.classList.toggle("now", i === turn));
+    if (isBot(turn) && found < 18) botTimer = setTimeout(botMove, 700);
+  }
+  function botMove() {
+    const hidden = cards.map((b, i) => i).filter(i => !cards[i].classList.contains("open"));
+    if (!hidden.length) return;
+    const known = {}; let pair = null;
+    hidden.forEach(i => { if (mem.has(i)) { const s = mem.get(i); if (known[s] !== undefined && pair === null) pair = [known[s], i]; else known[s] = i; } });
+    let a, b;
+    if (pair) [a, b] = pair;
+    else {
+      const unknown = hidden.filter(i => !mem.has(i)); a = (unknown.length ? unknown : hidden)[Math.floor(Math.random() * (unknown.length || hidden.length))];
+    }
+    flip(cards[a], deck[a]);
+    botTimer = setTimeout(() => {
+      if (b === undefined) { const match = hidden.find(i => i !== a && mem.get(i) === deck[a]); b = match !== undefined ? match : hidden.filter(i => i !== a)[Math.floor(Math.random() * (hidden.length - 1))]; }
+      flip(cards[b], deck[b]);
+      if (cards[b].classList.contains("done") && found < 18) botTimer = setTimeout(botMove, 800);
+    }, 650);
+  }
   function flip(b, sym) {
     if (lock || b.classList.contains("open")) return;
     b.classList.add("open"); b.setAttribute("aria-label", sym); open.push([b, sym]);
+    const idx = cards.indexOf(b); if (Math.random() < .7) mem.set(idx, sym);
     if (open.length < 2) return;
     const [[b1, s1], [b2, s2]] = open; open = [];
     if (s1 === s2) {
@@ -220,8 +249,9 @@ function mountFamille(stage) {
       setTimeout(() => { b1.classList.remove("open"); b2.classList.remove("open"); b1.setAttribute("aria-label", "Carte cachée"); b2.setAttribute("aria-label", "Carte cachée"); lock = false; turn = (turn + 1) % n; say(); }, 900);
     }
   }
-  stage.append(h("div", { class: "bar" }, countSeg(n, 2, (v) => { n = v; store.set("fam-n", v); reset(); }), h("button", { class: "btn", type: "button", onclick: reset }, "Nouvelle partie")), statsBox, grid, status);
+  stage.append(h("div", { class: "bar" }, countSeg(n, 2, (v) => { n = v; store.set("fam-n", v); reset(); }), seg([[false, "Que des humains"], [true, "Toi contre des ordis"]], bots, (v) => { bots = v; store.set("fam-bots", v); reset(); }), h("button", { class: "btn", type: "button", onclick: reset }, "Nouvelle partie")), statsBox, grid, status);
   reset();
+  return () => clearTimeout(botTimer);
 }
 
 /* ===== Escadrille ===== */
@@ -619,7 +649,7 @@ const art = {
 };
 
 [
-  { id: "sprint", title: "Sprint à 4", players: ["deux", "groupe"], genre: "Adresse", color: "--coral", tags: ["2 à 4 joueurs", "Tactile"], drawArt: art.sprint,
+  { id: "sprint", title: "Sprint à 4", players: ["solo", "deux", "groupe"], genre: "Adresse", color: "--coral", tags: ["2 à 4 joueurs", "Tactile"], drawArt: art.sprint,
     desc: "Chaque joueur a sa touche. Tape le plus vite possible pour faire avancer ton pion jusqu'à l'arrivée.",
     help: "Touches S, G, K et P, ou chacun sa zone sur tablette. Compte à rebours de 3 secondes avant le départ.", mount: mountSprint },
   { id: "sumo", title: "Sumo glacé", players: ["solo", "deux", "groupe"], genre: "Arcade", color: "--sky", tags: ["1 à 4 joueurs", "Clavier"], drawArt: art.sumo,
@@ -628,7 +658,7 @@ const art = {
   { id: "echelles", title: "Échelles et toboggans", players: ["deux", "groupe", "solo"], genre: "Réflexion", color: "--teal", tags: ["2 à 4 joueurs", "Dé"], drawArt: art.echelles,
     desc: "Lance le dé et file vers la case 100. Les échelles font monter, les toboggans font redescendre.",
     help: "Chacun son tour, lance le dé (bouton ou Espace). Un 6 fait rejouer. Tu peux remplir les places avec l'ordi.", mount: mountEchelles },
-  { id: "famille", title: "Paires en famille", players: ["deux", "groupe"], genre: "Mémoire", color: "--violet", tags: ["2 à 4 joueurs", "Tour par tour"], drawArt: art.famille,
+  { id: "famille", title: "Paires en famille", players: ["solo", "deux", "groupe"], genre: "Mémoire", color: "--violet", tags: ["2 à 4 joueurs", "Tour par tour"], drawArt: art.famille,
     desc: "Le jeu de paires, mais à plusieurs : chacun son tour, et celui qui trouve une paire rejoue.",
     help: "36 cartes, 18 paires. Le joueur dont c'est le tour est souligné. Celui qui a le plus de paires à la fin gagne.", mount: mountFamille },
   { id: "escadrille", title: "Escadrille", players: ["solo"], genre: "Arcade", color: "--sky", tags: ["Tir", "Record"], drawArt: art.escadrille,

@@ -390,7 +390,17 @@ function mountChars(stage) {
   const status = h("div", { class: "status" }, "Rouge : Z Q S D pour bouger, F pour tirer. Jaune : flèches pour bouger, Entrée ou L pour tirer. Premier à 5.");
   const keys = keyState({ z: "u1", w: "u1", s: "d1", q: "l1", a: "l1", d: "r1", f: "f1", ArrowUp: "u2", ArrowDown: "d2", ArrowLeft: "l2", ArrowRight: "r2", Enter: "f2", l: "f2", " ": "go" });
   const WALLS = [[150, 80, 20, 120], [470, 200, 20, 120], [290, 0, 60, 70], [290, 330, 60, 70], [240, 180, 160, 20], [80, 300, 100, 18], [460, 82, 100, 18]];
-  let t1, t2, shells, state, wait, score = [0, 0];
+  let t1, t2, shells, state, wait, score = [0, 0], mode = store.get("chars-mode", "deux"), stuckT = 0, evade = 0, lastP = null;
+  function botChars(dt) {
+    const want = Math.atan2(t1.y - t2.y, t1.x - t2.x); let d = want - t2.a;
+    while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    const dist = Math.hypot(t1.x - t2.x, t1.y - t2.y);
+    if (lastP && Math.hypot(lastP[0] - t2.x, lastP[1] - t2.y) < .5) stuckT += dt; else stuckT = 0;
+    lastP = [t2.x, t2.y];
+    if (stuckT > .5) { evade = .7; stuckT = 0; }
+    if (evade > 0) { evade -= dt; return { l: false, r: true, u: evade < .4, d: evade >= .4, f: false }; }
+    return { l: d < -.08, r: d > .08, u: dist > 150, d: dist < 70, f: Math.abs(d) < .18 && Math.random() < .12 };
+  }
   const hitWall = (x, y, r) => x < r || y < r || x > W - r || y > H - r || WALLS.some(([wx, wy, ww, wh]) => x + r > wx && x - r < wx + ww && y + r > wy && y - r < wy + wh);
   function spawn() { t1 = { x: 60, y: 60, a: 0, cd: 0, col: "--coral" }; t2 = { x: W - 60, y: H - 60, a: Math.PI, cd: 0, col: "--sun" }; shells = []; wait = .6; }
   function drive(t, u, d, l, r, f, dt) {
@@ -407,7 +417,8 @@ function mountChars(stage) {
       if (wait > 0) wait -= dt;
       else {
         drive(t1, keys.k.u1, keys.k.d1, keys.k.l1, keys.k.r1, keys.k.f1, dt);
-        drive(t2, keys.k.u2, keys.k.d2, keys.k.l2, keys.k.r2, keys.k.f2, dt);
+        if (mode === "ordi") { const ai = botChars(dt); drive(t2, ai.u, ai.d, ai.l, ai.r, ai.f, dt); }
+        else drive(t2, keys.k.u2, keys.k.d2, keys.k.l2, keys.k.r2, keys.k.f2, dt);
         for (const s of shells) {
           s.life -= dt;
           const nx = s.x + s.vx * dt; if (hitWall(nx, s.y, 4)) { s.vx *= -1; s.bounces--; } else s.x = nx;
@@ -441,7 +452,9 @@ function mountChars(stage) {
     if (state === "over") overlay(ctx, W, H, score[0] > score[1] ? "ROUGE GAGNE" : "JAUNE GAGNE", "Espace pour rejouer");
   }
   state = "ready"; spawn();
-  stage.append(h("div", { class: "stats" }, s1.el, s2.el), h("div", { class: "canvas-box" }, c), status, h("p", { class: "touch-only game-help" }, "Ce jeu se joue au clavier, à deux sur le même ordinateur."));
+  const charsSeg = seg([["deux", "À deux"], ["ordi", "Contre l'ordi"]], mode, (v) => { mode = v; store.set("chars-mode", v); score = [0, 0]; s1.set(0); s2.set(0); state = "ready"; spawn(); s2.el.querySelector("small").textContent = v === "ordi" ? "Ordi" : "Jaune"; });
+  s2.el.querySelector("small").textContent = mode === "ordi" ? "Ordi" : "Jaune";
+  stage.append(h("div", { class: "bar" }, charsSeg), h("div", { class: "stats" }, s1.el, s2.el), h("div", { class: "canvas-box" }, c), status, h("p", { class: "touch-only game-help" }, "Ce jeu se joue au clavier pour l'instant."));
   c.style.margin = "0 auto";
   const stop = rafLoop(step);
   return () => { stop(); keys.off(); };
@@ -540,7 +553,19 @@ function mountTrainees(stage) {
   const { c, ctx } = makeCanvas(W, H);
   const s1 = stat("Rouge", 0), s2 = stat("Jaune", 0);
   const status = h("div", { class: "status" }, "Rouge : Z Q S D. Jaune : flèches. Ne touche aucune traînée ni le bord. Premier à 5 manches.");
-  let grid, p1, p2, state, acc, score = [0, 0];
+  let grid, p1, p2, state, acc, score = [0, 0], mode = store.get("trail-mode", "deux");
+  function room(x, y, cap) {
+    if (x < 0 || y < 0 || x >= GW || y >= GH || grid[y * GW + x]) return -1;
+    const seen = new Set([y * GW + x]), q = [[x, y]]; let n = 0;
+    while (q.length && n < cap) { const [cx, cy] = q.shift(); n++; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + dx, ny = cy + dy, k = ny * GW + nx; if (nx >= 0 && ny >= 0 && nx < GW && ny < GH && !grid[k] && !seen.has(k)) { seen.add(k); q.push([nx, ny]); } } }
+    return n;
+  }
+  function botDir(p) {
+    const [dx, dy] = p.d, opts = [[dx, dy], [dy, -dx], [-dy, dx]];
+    let bestD = p.d, bestS = -2;
+    opts.forEach((d, i) => { const sc = room(p.x + d[0], p.y + d[1], 120) + (i === 0 ? 3 : 0) + Math.random() * 4; if (sc > bestS) { bestS = sc; bestD = d; } });
+    return bestD;
+  }
   const D = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
   const onKey = (e) => {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -548,7 +573,7 @@ function mountTrainees(stage) {
     if (GAME_KEYS.has(e.key)) e.preventDefault();
     if (k === " " && state !== "run") { if (state === "over") { score = [0, 0]; s1.set(0); s2.set(0); } round(); state = "run"; return; }
     const turn = (p, n) => { const d = D[n]; if (d[0] !== -p.d[0] || d[1] !== -p.d[1]) p.nd = d; };
-    if (m1 && p1) turn(p1, m1); if (m2 && p2) turn(p2, m2);
+    if (m1 && p1) turn(p1, m1); if (m2 && p2) turn(mode === "ordi" ? p1 : p2, m2);
   };
   function round() {
     grid = new Uint8Array(GW * GH);
@@ -557,6 +582,7 @@ function mountTrainees(stage) {
   }
   function tickMove() {
     const dead = [];
+    if (mode === "ordi") p2.nd = botDir(p2);
     for (const p of [p1, p2]) { p.d = p.nd; p.x += p.d[0]; p.y += p.d[1]; }
     for (const p of [p1, p2]) if (p.x < 0 || p.y < 0 || p.x >= GW || p.y >= GH || grid[p.y * GW + p.x]) dead.push(p.id);
     if (p1.x === p2.x && p1.y === p2.y) { dead.push(1, 2); }
@@ -580,7 +606,10 @@ function mountTrainees(stage) {
   }
   document.addEventListener("keydown", onKey);
   state = "ready"; round();
-  stage.append(h("div", { class: "stats" }, s1.el, s2.el), h("div", { class: "canvas-box" }, c), status, h("p", { class: "touch-only game-help" }, "Ce jeu se joue au clavier, à deux sur le même ordinateur."));
+  const lab = () => { s2.el.querySelector("small").textContent = mode === "ordi" ? "Ordi" : "Jaune"; };
+  const trailSeg = seg([["deux", "À deux"], ["ordi", "Contre l'ordi"]], mode, (v) => { mode = v; store.set("trail-mode", v); score = [0, 0]; s1.set(0); s2.set(0); state = "ready"; round(); lab(); });
+  lab();
+  stage.append(h("div", { class: "bar" }, trailSeg), h("div", { class: "stats" }, s1.el, s2.el), h("div", { class: "canvas-box" }, c), status, h("p", { class: "touch-only game-help" }, "Ce jeu se joue au clavier pour l'instant."));
   c.style.margin = "0 auto";
   const stop = rafLoop(step);
   return () => { stop(); document.removeEventListener("keydown", onKey); };
@@ -864,15 +893,15 @@ const art = {
   { id: "navale", title: "Bataille navale", players: ["solo"], genre: "Réflexion", color: "--sky", tags: ["Stratégie", "Contre l'ordi"], drawArt: art.navale,
     desc: "Trouve et coule les cinq bateaux de l'ordinateur avant qu'il ne coule les tiens.",
     help: "Clique une case de la grille ennemie pour tirer. Touché, tu rejoues. L'ordi vise autour de ce qu'il a touché.", mount: mountNavale },
-  { id: "chars", title: "Chars à deux", players: ["deux"], genre: "Arcade", color: "--coral", tags: ["À deux", "Clavier"], drawArt: art.chars,
+  { id: "chars", title: "Chars à deux", players: ["deux", "solo"], genre: "Arcade", color: "--coral", tags: ["À deux", "Clavier"], drawArt: art.chars,
     desc: "Deux chars, des murs, des obus qui rebondissent. Le premier à toucher l'autre cinq fois gagne.",
-    help: "Rouge : Z Q S D et F pour tirer. Jaune : flèches et Entrée (ou L) pour tirer. Les obus rebondissent deux fois sur les murs.", mount: mountChars },
+    help: "Rouge : Z Q S D et F pour tirer. Jaune : flèches et Entrée (ou L) pour tirer. Contre l'ordi, tu es Rouge. Les obus rebondissent deux fois sur les murs.", mount: mountChars },
   { id: "palet", title: "Palet glissant", players: ["deux", "solo"], genre: "Sport", color: "--teal", tags: ["À deux", "Tactile"], drawArt: art.palet,
     desc: "Tape dans le palet et marque dans le but adverse. Se joue au doigt sur tablette, ou contre l'ordi.",
     help: "À deux : Z Q S D à gauche, flèches à droite, ou un doigt chacun sur sa moitié. Contre l'ordi : souris ou doigt.", mount: mountPalet },
-  { id: "trainees", title: "Traînées", players: ["deux"], genre: "Arcade", color: "--violet", tags: ["À deux", "Clavier"], drawArt: art.trainees,
+  { id: "trainees", title: "Traînées", players: ["deux", "solo"], genre: "Arcade", color: "--violet", tags: ["À deux", "Clavier"], drawArt: art.trainees,
     desc: "Chaque joueur laisse une traînée derrière lui. Le premier qui percute un mur ou une traînée perd la manche.",
-    help: "Rouge : Z Q S D. Jaune : flèches. Espace pour commencer. Premier à 5 manches.", mount: mountTrainees },
+    help: "Rouge : Z Q S D. Jaune : flèches. Contre l'ordi, tu es Rouge et les deux jeux de touches marchent. Espace pour commencer. Premier à 5 manches.", mount: mountTrainees },
   { id: "couloir", title: "Couloir 3D", players: ["solo"], genre: "Arcade", dim: "3D", color: "--coral", tags: ["3D", "Course", "Record"], drawArt: art.couloir,
     desc: "Fonce dans un couloir en 3D. Saute les blocs bleus, esquive les murs rouges. Ça accélère sans arrêt.",
     help: "Flèches gauche et droite pour changer de couloir, haut ou Espace pour sauter. Sur téléphone, glisse le doigt à gauche ou à droite, tape pour sauter.", mount: mountCouloir },

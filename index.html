@@ -201,6 +201,8 @@ canvas.play { width: 100%; height: auto; display: block; border-radius: 12px; ba
 .online-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 60ch; }
 .online-copy b { font-family: var(--f-display); font-weight: 400; font-size: 1.15rem; }
 .online-copy span { opacity: .85; }
+.online-bar { border-bottom: 2px dashed var(--line); padding-bottom: 12px; }
+.online-bar .game-help { margin: 0; }
 .online-band .btn { background: var(--sun); border-color: var(--sun); color: var(--board); text-decoration: none; }
 a.btn { text-decoration: none; display: inline-block; }
 a.btn.ghost { color: var(--ink); }
@@ -1109,7 +1111,7 @@ function mountPipo(stage) {
 /* ---------- Jeu 10 : Réflexes ---------- */
 function mountReflexes(stage) {
   const GOAL = 5;
-  let sc, state, t0, timer = null;
+  let sc, state, t0, timer = null, botT = null, mode = store.get("reflex-mode", "deux");
   const status = h("div", { class: "status", "aria-live": "polite" });
   const zone = h("div", { class: "reflex" });
   const mk = (cls, label, key) => {
@@ -1118,7 +1120,8 @@ function mountReflexes(stage) {
     b.append(big, sub); zone.append(b); return { b, big, sub };
   };
   const P = [mk("l", "Gauche", "Q ou A"), mk("r", "Droite", "M ou L")];
-  P.forEach((p, i) => p.b.addEventListener("pointerdown", (e) => { e.preventDefault(); hit(i); }));
+  P.forEach((p, i) => p.b.addEventListener("pointerdown", (e) => { e.preventDefault(); if (mode === "ordi" && i === 1) return; hit(i); }));
+  function labels() { P[1].sub.textContent = mode === "ordi" ? "L'ordi" : "Droite · touche M ou L"; P[0].sub.textContent = mode === "ordi" ? "Toi · n'importe quelle touche Q, A, M ou L" : "Gauche · touche Q ou A"; }
   const startBtn = h("button", { class: "btn", type: "button" }, "Lancer la manche");
   startBtn.addEventListener("click", () => { startBtn.blur(); round(); });
   function round() {
@@ -1126,36 +1129,42 @@ function mountReflexes(stage) {
     if (state === "over") { sc = [0, 0]; P.forEach(p => p.big.textContent = "0"); }
     clearTimeout(timer); zone.classList.remove("go"); state = "wait";
     status.textContent = "Attention… attends que les deux zones deviennent vertes !";
-    timer = setTimeout(() => { state = "go"; t0 = performance.now(); zone.classList.add("go"); status.textContent = "MAINTENANT !"; }, 1500 + Math.random() * 2500);
+    const wait = 1500 + Math.random() * 2500;
+    timer = setTimeout(() => { state = "go"; t0 = performance.now(); zone.classList.add("go"); status.textContent = "MAINTENANT !"; if (mode === "ordi") botT = setTimeout(() => hit(1), 230 + Math.random() * 260); }, wait);
+    if (mode === "ordi" && Math.random() < .07) botT = setTimeout(() => hit(1), wait * (.4 + Math.random() * .5));
   }
   function hit(i) {
+    if (state === "wait" || state === "go") clearTimeout(botT);
     if (state === "wait") {
       clearTimeout(timer); const o = 1 - i; sc[o]++; P[o].big.textContent = sc[o];
-      status.textContent = (i ? "Droite" : "Gauche") + " a tapé trop tôt : le point va à " + (o ? "droite" : "gauche") + ".";
+      const nm = (k) => mode === "ordi" ? (k ? "l'ordi" : "toi") : (k ? "droite" : "gauche");
+      status.textContent = (mode === "ordi" ? (i ? "L'ordi a" : "Tu as") : (i ? "Droite a" : "Gauche a")) + " tapé trop tôt : le point va à " + nm(o) + ".";
       end(); return;
     }
     if (state !== "go") { if (state === "idle" || state === "done" || state === "over") round(); return; }
     const ms = Math.round(performance.now() - t0);
     sc[i]++; P[i].big.textContent = sc[i];
-    status.textContent = (i ? "Droite" : "Gauche") + " a été le plus rapide en " + ms + " ms !";
+    status.textContent = (mode === "ordi" ? (i ? "L'ordi a" : "Tu as") : (i ? "Droite a" : "Gauche a")) + " été le plus rapide en " + ms + " ms !";
     end();
   }
   function end() {
     zone.classList.remove("go");
-    if (sc[0] >= GOAL || sc[1] >= GOAL) { state = "over"; status.textContent += " " + (sc[0] > sc[1] ? "Gauche" : "Droite") + " gagne la partie " + Math.max(...sc) + " à " + Math.min(...sc) + " !"; }
+    if (sc[0] >= GOAL || sc[1] >= GOAL) { state = "over"; status.textContent += " " + (mode === "ordi" ? (sc[0] > sc[1] ? "Tu gagnes" : "L'ordi gagne") : (sc[0] > sc[1] ? "Gauche gagne" : "Droite gagne")) + " la partie " + Math.max(...sc) + " à " + Math.min(...sc) + " !"; }
     else state = "done";
   }
   function onKey(e) {
     if (e.repeat) return;
     const k = e.key.toLowerCase();
-    if (k === "q" || k === "a") hit(0);
+    if (k === "q" || k === "a" || (mode === "ordi" && (k === "m" || k === "l"))) hit(0);
     else if (k === "m" || k === "l") hit(1);
     else if (k === " ") { e.preventDefault(); round(); }
   }
   document.addEventListener("keydown", onKey);
   sc = [0, 0]; state = "idle"; status.textContent = "Chacun garde un doigt sur sa touche. Premier à 5 points. Espace pour lancer.";
-  stage.append(h("div", { class: "bar" }, startBtn), zone, status);
-  return () => { clearTimeout(timer); document.removeEventListener("keydown", onKey); };
+  const modeSeg = seg([["deux", "À deux"], ["ordi", "Contre l'ordi"]], mode, (v) => { mode = v; store.set("reflex-mode", v); clearTimeout(timer); clearTimeout(botT); sc = [0, 0]; P.forEach(p => p.big.textContent = "0"); state = "idle"; zone.classList.remove("go"); labels(); });
+  labels();
+  stage.append(h("div", { class: "bar" }, modeSeg, startBtn), zone, status);
+  return () => { clearTimeout(timer); clearTimeout(botT); document.removeEventListener("keydown", onKey); };
 }
 
 /* ---------- Catalogue ---------- */
@@ -1196,7 +1205,7 @@ const GAMES = [
     desc: "Tracez un trait chacun. Celui qui ferme un carré le gagne et rejoue.",
     help: "Clique entre deux points pour tracer un trait. Fermer un carré rapporte un point et donne un tour de plus. À deux ou contre l'ordi.",
     mount: mountPipo, art: "dots" },
-  { id: "reflexes", title: "Réflexes", players: ["deux"], genre: "Adresse", color: "--coral", tags: ["À deux", "Rapidité"],
+  { id: "reflexes", title: "Réflexes", players: ["deux", "solo"], genre: "Adresse", color: "--coral", tags: ["À deux", "Rapidité"],
     desc: "Attendez le vert, puis tapez le premier. Trop tôt, et le point part chez l'autre.",
     help: "Gauche : touche Q ou A. Droite : touche M ou L. Sur tablette, chacun tape sa moitié. Premier à 5 points.",
     mount: mountReflexes, art: "reflex" }
@@ -1359,9 +1368,12 @@ function route() {
   document.getElementById("game-title").textContent = g.title;
   document.getElementById("game-help").textContent = g.help;
   cleanup = g.mount(stageEl);
+  if (window.SDJ_ONLINE_GAMES && window.SDJ_ONLINE_GAMES.includes(g.id)) {
+    stageEl.prepend(h("div", { class: "bar online-bar" }, h("a", { class: "btn", href: "#en-ligne-" + g.id }, "Jouer en ligne"), h("span", { class: "game-help" }, "Partie rapide avec des joueurs au hasard, ou partie privée avec un code.")));
+  }
   window.scrollTo(0, 0);
 }
-window.SDJ = { h, seg, stat, store, tok, rr, makeCanvas, overlay, GAME_KEYS, route: () => route(), register, games: GAMES };
+window.SDJ = { h, seg, stat, store, tok, rr, makeCanvas, overlay, GAME_KEYS, route: () => route(), register, refreshHome: () => scheduleHome(), games: GAMES };
 buildHome();
 window.addEventListener("hashchange", route);
 if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", redrawArt);
