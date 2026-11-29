@@ -2,7 +2,7 @@
    (Project Settings > API). La clé "anon public" est faite pour être publique.
    Ne mets JAMAIS la clé service_role ici. */
 window.SDJ_CONFIG = {
-  url: "",
+  url: "https://jjsiypefztpezouudjuw.supabase.co",
   anonKey: "",
   // Les comptes n'utilisent pas d'e-mail : le pseudo est transformé en adresse interne sur ce domaine.
   emailDomain: "joueurs.poloberdino-sys.github.io"
