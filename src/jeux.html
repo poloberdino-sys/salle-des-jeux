@@ -204,6 +204,10 @@ canvas.play { width: 100%; height: auto; display: block; border-radius: 12px; ba
 .online-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 60ch; }
 .online-copy b { font-family: var(--f-display); font-weight: 400; font-size: 1.15rem; }
 .online-copy span { opacity: .85; }
+.fs-bar { width: 100%; display: flex; justify-content: flex-end; margin-bottom: -6px; }
+.btn.small { padding: 5px 10px; font-size: .85rem; }
+#stage:fullscreen, #stage:-webkit-full-screen { background: var(--surface); overflow: auto; padding: 12px; justify-content: center; max-width: none; border-radius: 0; }
+#stage:fullscreen .canvas-box canvas, #stage:fullscreen canvas.play { max-width: 100% !important; height: min(74vh, 900px) !important; width: auto !important; }
 .online-bar { border-bottom: 2px dashed var(--line); padding-bottom: 12px; }
 .online-bar .game-help { margin: 0; }
 .online-band .btn { background: var(--sun); border-color: var(--sun); color: var(--board); text-decoration: none; }
@@ -1352,6 +1356,19 @@ function register(g) {
   if (location.hash === "#" + g.id) route();
 }
 function redrawArt() { GAMES.forEach(g => { if (g.artEl) drawArt(g.artEl, g.art, g); }); }
+function fullBtn() {
+  const el = stageEl, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req) return;
+  const b = h("button", { class: "btn ghost small fs-btn", type: "button" }, "⛶ Plein écran");
+  b.addEventListener("click", () => {
+    const cur = document.fullscreenElement || document.webkitFullscreenElement;
+    if (cur) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else { try { const r = req.call(el); if (r && r.catch) r.catch(() => {}); } catch (e) { /* refusé */ } }
+  });
+  const sync = () => { b.textContent = (document.fullscreenElement || document.webkitFullscreenElement) ? "✕ Quitter le plein écran" : "⛶ Plein écran"; };
+  document.addEventListener("fullscreenchange", sync); document.addEventListener("webkitfullscreenchange", sync);
+  el.prepend(h("div", { class: "fs-bar" }, b));
+}
 function route() {
   if (cleanup) { cleanup(); cleanup = null; }
   stageEl.innerHTML = "";
@@ -1371,6 +1388,7 @@ function route() {
   document.getElementById("game-title").textContent = g.title;
   document.getElementById("game-help").textContent = g.help;
   cleanup = g.mount(stageEl);
+  fullBtn();
   if (window.SDJ_ONLINE_GAMES && window.SDJ_ONLINE_GAMES.includes(g.id)) {
     stageEl.prepend(h("div", { class: "bar online-bar" },
       h("a", { class: "btn", href: "#en-ligne-" + g.id + "~prive" }, "Partie privée avec un ami"),
@@ -1404,4 +1422,5 @@ setTimeout(() => {
 </script>
 <script src="games/lot1.js"></script>
 <script src="games/lot2.js"></script>
+<script src="games/lot3.js"></script>
 <script src="games/createur.js"></script>

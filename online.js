@@ -269,6 +269,7 @@ const RULES = {
 
 /* ---------- Plateaux ---------- */
 function board(game, st, me, canPlay, onMove, nameOf) {
+  if (RULES[game] && RULES[game].board) return RULES[game].board(st, me, canPlay, onMove, nameOf);
   if (game === "morpion") {
     const g = h("div", { class: "ttt" });
     st.b.forEach((v, i) => { const b = h("button", { type: "button", class: (v ? (v === 1 ? "x" : "o") : "") + (st.line && st.line.includes(i) ? " win" : ""), "aria-label": "Case " + (i + 1) }, v ? (v === 1 ? "X" : "O") : ""); b.disabled = !canPlay || !!v; b.addEventListener("click", () => onMove(i)); g.append(b); });
@@ -341,6 +342,7 @@ const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math
 const txt = (s) => String(s == null ? "" : s);
 const dot = (i) => h("span", { class: "dot", style: "background:var(" + PCOL[i] + ")" });
 
+Object.entries(SDJ.rules || {}).forEach(([k, r]) => { if (!RULES[k]) RULES[k] = r; });
 window.SDJ_ONLINE_GAMES = Object.keys(RULES);
 SDJ.games.forEach(g => { if (RULES[g.id] && !g.players.includes("ligne")) g.players.push("ligne"); });
 SDJ.refreshHome && SDJ.refreshHome();
