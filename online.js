@@ -11,6 +11,7 @@ function makeApi(cfg) {
   const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
   const emailOf = (pseudo) => pseudo.toLowerCase() + "@" + cfg.emailDomain;
   const fail = (e, fallback) => new Error((e && e.message) || fallback);
+  const slow = (p, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + " trop longue. Vérifie ta connexion internet et réessaie.")), 15000))]);
   const uid = async () => { const { data } = await sb.auth.getSession(); return data.session && data.session.user.id; };
   async function profile(id) {
     const { data } = await sb.from("profiles").select("id,pseudo,wins,losses,draws").eq("id", id).maybeSingle();
@@ -23,21 +24,22 @@ function makeApi(cfg) {
       if (!u) return null;
       return (await profile(u.id)) || { id: u.id, pseudo: (u.user_metadata && u.user_metadata.pseudo) || "?", wins: 0, losses: 0, draws: 0 };
     },
-    onAuth(cb) { sb.auth.onAuthStateChange(() => cb()); },
+    // Ne jamais appeler Supabase directement dans ce rappel : ça bloque la connexion. On attend la fin.
+    onAuth(cb) { sb.auth.onAuthStateChange(() => setTimeout(cb, 0)); },
     async signUp(pseudo, password) {
-      const { error } = await sb.auth.signUp({ email: emailOf(pseudo), password, options: { data: { pseudo } } });
+      const { error } = await slow(sb.auth.signUp({ email: emailOf(pseudo), password, options: { data: { pseudo } } }), "Inscription");
       if (error) {
         if (/registered|exists/i.test(error.message)) throw new Error("Ce pseudo est déjà pris.");
         throw fail(error, "Inscription impossible.");
       }
       let { data } = await sb.auth.getSession();
       if (!data.session) {
-        const r = await sb.auth.signInWithPassword({ email: emailOf(pseudo), password });
+        const r = await slow(sb.auth.signInWithPassword({ email: emailOf(pseudo), password }), "Connexion");
         if (r.error || !r.data.session) throw new Error("Compte créé, mais la connexion a échoué. Le site n'est pas encore complètement réglé : réessaie un peu plus tard.");
       }
     },
     async signIn(pseudo, password) {
-      const { error } = await sb.auth.signInWithPassword({ email: emailOf(pseudo), password });
+      const { error } = await slow(sb.auth.signInWithPassword({ email: emailOf(pseudo), password }), "Connexion");
       if (error) {
         if (/not confirmed/i.test(error.message)) throw new Error("Ce compte n'est pas activé. Le site n'est pas encore complètement réglé : réessaie un peu plus tard.");
         throw new Error("Pseudo ou mot de passe incorrect.");
@@ -363,7 +365,8 @@ function homeShelf() {
   const foot = document.getElementById("foot");
   if (foot) foot.textContent = "Les records solo restent sur cet appareil. Les victoires en ligne comptent dans le classement.";
 }
-async function refreshMe() { try { me = await api.getUser(); } catch (e) { me = null; } if (me) await loadSocial(); header(); homeShelf(); }
+const within = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("délai dépassé")), ms))]);
+async function refreshMe() { try { me = await within(api.getUser(), 12000); } catch (e) { me = null; } if (me) { try { await within(loadSocial(), 8000); } catch (e) { /* plus tard */ } } header(); homeShelf(); }
 
 /* Page compte */
 function mountCompte(stage) {
@@ -389,7 +392,7 @@ function mountCompte(stage) {
     if (mode === "signup" && badWord(p.replace(/[_-]/g, " "))) { msg.textContent = "Choisis un autre pseudo, celui-ci contient un mot interdit."; return; }
     if (pw.value.length < 6) { msg.textContent = "Le mot de passe doit faire au moins 6 caractères."; return; }
     submit.disabled = true; msg.textContent = mode === "signup" ? "Création du compte…" : "Connexion…";
-    try { if (mode === "signup") await api.signUp(p, pw.value); else await api.signIn(p, pw.value); await refreshMe(); let next = "en-ligne"; try { next = sessionStorage.getItem("sdj-after-login") || next; sessionStorage.removeItem("sdj-after-login"); } catch (e) { /* rien */ } location.hash = next; }
+    try { if (mode === "signup") await api.signUp(p, pw.value); else await api.signIn(p, pw.value); await refreshMe(); if (!me) throw new Error("Connecté, mais le profil ne répond pas. Recharge la page."); let next = "en-ligne"; try { next = sessionStorage.getItem("sdj-after-login") || next; sessionStorage.removeItem("sdj-after-login"); } catch (e) { /* rien */ } location.hash = next; }
     catch (ex) { msg.textContent = ex.message; submit.disabled = false; }
   });
   stage.append(h("div", { class: "bar" }, seg([["signup", "Créer un compte"], ["signin", "J'ai déjà un compte"]], mode, (v) => {
