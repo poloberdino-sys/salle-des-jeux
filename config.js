@@ -1,0 +1,9 @@
+/* Réglages du jeu en ligne. Remplis url et anonKey avec les valeurs de ton projet Supabase
+   (Project Settings > API). La clé "anon public" est faite pour être publique.
+   Ne mets JAMAIS la clé service_role ici. */
+window.SDJ_CONFIG = {
+  url: "",
+  anonKey: "",
+  // Les comptes n'utilisent pas d'e-mail : le pseudo est transformé en adresse interne sur ce domaine.
+  emailDomain: "joueurs.poloberdino-sys.github.io"
+};
