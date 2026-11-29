@@ -10,7 +10,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@400;500;600;700&display=swap">
 <style>
 /* Layout : une salle de jeux en tuiles colorées ; l'accueil est une grille de bornes, chaque jeu s'ouvre sur un plateau sombre centré. */
 :root {
@@ -29,21 +29,22 @@
   --sky: #2F7FF0;
   --pink: #E04C87;
   --focus: #2F7FF0;
+  --hard: #18213A;
   --f-display: "Bungee", "Arial Black", Impact, system-ui, sans-serif;
-  --f-body: "Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-body: "Fredoka", "Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #10162A; --surface: #1A2239; --ink: #EDF1FA; --muted: #9DA9C6; --line: #2B3655;
     --board: #0A0F1F; --board-ink: #F3F5FB; --board-dim: #1F2950;
-    --coral: #FF7258; --sun: #FFC93D; --teal: #2EC4B4; --violet: #9478FF; --sky: #5A9CFF; --pink: #FF6FA3; --focus: #8AB8FF;
+    --coral: #FF7258; --sun: #FFC93D; --teal: #2EC4B4; --violet: #9478FF; --sky: #5A9CFF; --pink: #FF6FA3; --focus: #8AB8FF; --hard: #02040B;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #10162A; --surface: #1A2239; --ink: #EDF1FA; --muted: #9DA9C6; --line: #2B3655;
   --board: #0A0F1F; --board-ink: #F3F5FB; --board-dim: #1F2950;
-  --coral: #FF7258; --sun: #FFC93D; --teal: #2EC4B4; --violet: #9478FF; --sky: #5A9CFF; --pink: #FF6FA3; --focus: #8AB8FF;
+  --coral: #FF7258; --sun: #FFC93D; --teal: #2EC4B4; --violet: #9478FF; --sky: #5A9CFF; --pink: #FF6FA3; --focus: #8AB8FF; --hard: #02040B;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -73,7 +74,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Accueil */
 .hero { padding-block: 28px 20px; }
 .hero h1 { font-family: var(--f-display); font-weight: 400; font-size: clamp(2rem, 6vw, 3.6rem); line-height: 1.02; margin: 0 0 12px; text-wrap: balance; }
-.hero h1 span { color: var(--coral); }
+.hero h1 .hl { color: var(--coral); }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+#f-search { flex: 1 1 220px; min-width: 0; font: inherit; padding: 9px 14px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); }
+.genres { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.genres button { border: 2px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 13px; font-weight: 500; font-size: .92rem; }
+.genres button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.genres button small { opacity: .65; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.result-count { color: var(--muted); margin: 0 0 12px; font-size: .9rem; }
+.dim-badge { position: absolute; top: 8px; right: 8px; font-family: var(--f-display); font-size: .72rem; padding: 2px 7px; border-radius: 6px; background: var(--sun); color: var(--board); }
 .hero p { margin: 0; max-width: 58ch; color: var(--muted); font-size: 1.05rem; }
 .shelf { margin-top: 28px; }
 .shelf-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
@@ -214,6 +223,27 @@ a.btn.ghost { color: var(--ink); }
 .board-box { width: 100%; display: flex; justify-content: center; }
 .stat b { overflow-wrap: anywhere; text-align: center; }
 
+/* Style maison : autocollants à ombre franche */
+body { background-image: radial-gradient(var(--line) 1.2px, transparent 1.6px); background-size: 22px 22px; }
+.hero h1 .sticker { display: inline-block; background: var(--sun); color: #1A2240; padding: .02em .22em .06em; border: 3px solid var(--hard); border-radius: 10px; box-shadow: 5px 5px 0 var(--hard); transform: rotate(-3deg); margin-right: .1em; }
+.hero h1 .hl { color: inherit; text-decoration: underline wavy var(--coral); text-decoration-thickness: 4px; text-underline-offset: 10px; }
+.brand-mark { transition: transform .2s; } .brand:hover .brand-mark { transform: rotate(-12deg) scale(1.1); }
+.card { border: 3px solid var(--hard); box-shadow: 5px 5px 0 var(--hard); border-radius: 12px; }
+.card:hover { transform: translate(-2px, -2px) rotate(-.6deg); box-shadow: 8px 8px 0 var(--hard); border-color: var(--hard); }
+.card:nth-child(even):hover { transform: translate(-2px, -2px) rotate(.6deg); }
+.card-art { border-bottom: 3px solid var(--hard); }
+.card-title { font-size: 1.1rem; }
+.chip { border-radius: 6px; border: 2px solid var(--hard); background: color-mix(in srgb, var(--c) 30%, var(--surface)); }
+.genres button, #f-search, .seg, .back, .acct-link { border: 2px solid var(--hard); box-shadow: 3px 3px 0 var(--hard); }
+.genres button[aria-pressed="true"] { background: var(--sun); color: #1A2240; border-color: var(--hard); transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--hard); }
+.seg button[aria-pressed="true"] { background: var(--coral); color: #1A2240; }
+.btn { box-shadow: 3px 3px 0 var(--coral); }
+.btn:active, .genres button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--hard); }
+.stage { border: 3px solid var(--hard); box-shadow: 6px 6px 0 var(--hard); }
+.game-title { display: inline-block; background: var(--surface); padding: 0 .3em; border: 3px solid var(--hard); border-radius: 10px; box-shadow: 4px 4px 0 var(--hard); transform: rotate(-1deg); }
+.shelf-head h2 { background: var(--teal); color: #1A2240; padding: 2px 10px; border: 2px solid var(--hard); border-radius: 8px; box-shadow: 3px 3px 0 var(--hard); }
+@media (prefers-reduced-motion: reduce) { .card:hover, .card:nth-child(even):hover, .hero h1 .sticker, .game-title { transform: none; } }
+
 .foot { margin-top: 40px; color: var(--muted); font-size: .85rem; }
 @media (prefers-reduced-motion: reduce) { .card, .pcard .face, .c4cell { transition: none; } }
 </style>
@@ -224,24 +254,25 @@ a.btn.ghost { color: var(--ink); }
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       <span class="brand-name">Salle des Jeux</span>
     </a>
-    <span class="top-note" id="account-slot">Tout se joue dans le navigateur, sans compte.</span>
+    <span class="top-note" id="account-slot">Gratuit, sans pub, directement dans le navigateur.</span>
   </header>
 
   <main id="home">
     <section class="hero">
-      <h1>Dix jeux, <span>une seule</span> salle.</h1>
-      <p>Joue seul contre l'ordinateur, ou à deux sur le même écran. Tes meilleurs scores restent enregistrés sur cet appareil.</p>
-    </section>
-    <section class="shelf">
-      <div class="shelf-head"><h2>Solo</h2><span>contre l'ordinateur ou contre la montre</span></div>
-      <div class="grid" id="grid-solo"></div>
-    </section>
-    <section class="shelf">
-      <div class="shelf-head"><h2>À deux</h2><span>sur le même écran, clavier partagé ou tactile</span></div>
-      <div class="grid" id="grid-duo"></div>
+      <h1><span class="sticker" id="game-count">Dix</span> jeux, <span class="hl">une seule</span> salle.</h1>
+      <p>Joue seul contre l'ordinateur, à deux sur le même écran, ou en ligne avec un ami. Tes meilleurs scores restent enregistrés sur cet appareil.</p>
     </section>
     <section class="shelf" id="shelf-online" hidden></section>
-    <p class="foot" id="foot">Version 1. Le multijoueur en ligne n'est pas encore là : on joue à deux sur un seul appareil.</p>
+    <section class="shelf" id="catalog">
+      <div class="filters">
+        <input id="f-search" type="search" placeholder="Chercher un jeu…" aria-label="Chercher un jeu" autocomplete="off">
+        <div id="f-players"></div>
+      </div>
+      <div class="genres" id="f-genres" role="group" aria-label="Catégories"></div>
+      <p class="result-count" id="result-count" aria-live="polite"></p>
+      <div class="grid" id="grid-all"></div>
+    </section>
+    <p class="foot" id="foot">De nouveaux jeux arrivent régulièrement. Les records restent sur cet appareil.</p>
   </main>
 
   <section id="game" hidden>
@@ -1129,55 +1160,61 @@ function mountReflexes(stage) {
 
 /* ---------- Catalogue ---------- */
 const GAMES = [
-  { id: "morpion", title: "Morpion", kind: "solo", color: "--coral", tags: ["Réflexion", "Ordi ou à deux"],
+  { id: "morpion", title: "Morpion", players: ["solo","deux","ligne"], genre: "Réflexion", color: "--coral", tags: ["Réflexion", "Ordi ou à deux"],
     desc: "Aligne trois X avant l'ordinateur. Le mode imbattable ne laisse rien passer.",
     help: "Clique une case pour poser ton X. Choisis un ordi facile, un ordi imbattable, ou joue à deux sur le même écran. Celui qui commence change à chaque manche.",
     mount: mountMorpion, art: "ttt" },
-  { id: "serpentin", title: "Serpentin", kind: "solo", color: "--teal", tags: ["Arcade", "Record"],
+  { id: "serpentin", title: "Serpentin", players: ["solo"], genre: "Arcade", color: "--teal", tags: ["Arcade", "Record"],
     desc: "Mange les pastilles, grandis, évite les murs et ta propre queue.",
     help: "Flèches ou ZQSD pour tourner, Espace pour la pause. Sur téléphone, glisse le doigt ou utilise les boutons. Le losange rose vaut 5 points mais disparaît vite.",
     mount: mountSerpentin, art: "snake" },
-  { id: "paires", title: "Paires cachées", kind: "solo", color: "--violet", tags: ["Mémoire", "Record"],
+  { id: "paires", title: "Paires cachées", players: ["solo"], genre: "Mémoire", color: "--violet", tags: ["Mémoire", "Record"],
     desc: "Retourne les cartes deux par deux et retrouve toutes les paires en un minimum de coups.",
     help: "Clique deux cartes. Si elles sont pareilles, elles restent ouvertes. Le record compte le plus petit nombre de coups.",
     mount: mountPaires, art: "pairs" },
-  { id: "briques", title: "Casse-briques", kind: "solo", color: "--sun", tags: ["Arcade", "5 niveaux"],
+  { id: "briques", title: "Casse-briques", players: ["solo"], genre: "Arcade", color: "--sun", tags: ["Arcade", "5 niveaux"],
     desc: "Renvoie la balle et casse tout le mur. Les briques rayées demandent deux coups.",
     help: "Bouge la raquette à la souris, au doigt ou avec les flèches. Clic, toucher ou Espace pour lancer la balle. Trois vies, cinq niveaux.",
     mount: mountBriques, art: "bricks" },
-  { id: "duel", title: "Duel de raquettes", kind: "duo", color: "--sky", tags: ["À deux", "Clavier ou tactile"],
+  { id: "duel", title: "Duel de raquettes", players: ["deux","solo"], genre: "Sport", color: "--sky", tags: ["À deux", "Clavier ou tactile"],
     desc: "Chacun sa raquette, une seule balle qui accélère à chaque renvoi. Premier à 7.",
     help: "À gauche : Z (ou W) et S. À droite : flèches haut et bas. Sur tablette, chacun glisse le doigt sur sa moitié d'écran. Espace pour la pause.",
     mount: mountDuel, art: "duel" },
-  { id: "quatre", title: "Quatre alignés", kind: "duo", color: "--pink", tags: ["À deux", "Stratégie"],
+  { id: "quatre", title: "Quatre alignés", players: ["deux","solo","ligne"], genre: "Réflexion", color: "--pink", tags: ["À deux", "Stratégie"],
     desc: "Lâche tes pions dans la grille et aligne-en quatre avant l'autre, dans n'importe quel sens.",
     help: "Clique une colonne (ou tape 1 à 7) pour lâcher un pion. Rouge contre Jaune, ou contre l'ordi.",
     mount: mountQuatre, art: "c4" },
-  { id: "deminage", title: "Déminage", kind: "solo", color: "--teal", tags: ["Logique", "Record"],
+  { id: "deminage", title: "Déminage", players: ["solo"], genre: "Réflexion", color: "--teal", tags: ["Logique", "Record"],
     desc: "Creuse le terrain sans tomber sur une mine. Les chiffres disent combien de mines entourent chaque case.",
     help: "Clic pour creuser, clic droit (ou appui long, ou mode drapeau) pour marquer une mine. Le premier coup ne tombe jamais sur une mine.",
     mount: mountDeminage, art: "mines" },
-  { id: "echo", title: "Écho des couleurs", kind: "solo", color: "--sky", tags: ["Mémoire", "Son"],
+  { id: "echo", title: "Écho des couleurs", players: ["solo"], genre: "Mémoire", color: "--sky", tags: ["Mémoire", "Son"],
     desc: "Les couleurs s'allument dans un ordre qui s'allonge à chaque manche. Répète-le sans te tromper.",
     help: "Appuie sur Commencer, regarde la suite, puis répète-la en touchant les couleurs ou avec les touches 1 à 4. Monte le son.",
     mount: mountEcho, art: "echo" },
-  { id: "pipopipette", title: "Pipopipette", kind: "duo", color: "--violet", tags: ["À deux", "Stratégie"],
+  { id: "pipopipette", title: "Pipopipette", players: ["deux","solo","ligne"], genre: "Réflexion", color: "--violet", tags: ["À deux", "Stratégie"],
     desc: "Tracez un trait chacun. Celui qui ferme un carré le gagne et rejoue.",
     help: "Clique entre deux points pour tracer un trait. Fermer un carré rapporte un point et donne un tour de plus. À deux ou contre l'ordi.",
     mount: mountPipo, art: "dots" },
-  { id: "reflexes", title: "Réflexes", kind: "duo", color: "--coral", tags: ["À deux", "Rapidité"],
+  { id: "reflexes", title: "Réflexes", players: ["deux"], genre: "Adresse", color: "--coral", tags: ["À deux", "Rapidité"],
     desc: "Attendez le vert, puis tapez le premier. Trop tôt, et le point part chez l'autre.",
     help: "Gauche : touche Q ou A. Droite : touche M ou L. Sur tablette, chacun tape sa moitié. Premier à 5 points.",
     mount: mountReflexes, art: "reflex" }
 ];
 
 /* Vignettes dessinées pour l'accueil */
-function drawArt(canvas, kind) {
+function drawArt(canvas, kind, g) {
   const W = 300, H = 120, dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = W * dpr; canvas.height = H * dpr;
   const ctx = canvas.getContext("2d"); ctx.scale(dpr, dpr);
   ctx.fillStyle = tok("--board"); ctx.fillRect(0, 0, W, H);
   const T = (n) => tok(n);
+  if (g && typeof g.drawArt === "function") { try { g.drawArt(ctx, W, H, T, rr); } catch (e) {} return; }
+  if (!kind) {
+    ctx.fillStyle = T(g && g.color || "--sky"); ctx.globalAlpha = .9;
+    ctx.font = "54px " + T("--f-display"); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText((g && g.title || "?").slice(0, 1).toUpperCase(), W / 2, H / 2 + 4); ctx.globalAlpha = 1; return;
+  }
   if (kind === "ttt") {
     ctx.strokeStyle = T("--board-dim"); ctx.lineWidth = 4;
     for (let i = 1; i < 3; i++) { ctx.beginPath(); ctx.moveTo(105 + i * 30, 15); ctx.lineTo(105 + i * 30, 105); ctx.stroke(); ctx.beginPath(); ctx.moveTo(105, 15 + i * 30); ctx.lineTo(195, 15 + i * 30); ctx.stroke(); }
@@ -1242,21 +1279,67 @@ function drawArt(canvas, kind) {
 const home = document.getElementById("home"), view = document.getElementById("game");
 const stageEl = document.getElementById("stage");
 let cleanup = null;
-function buildHome() {
-  for (const g of GAMES) {
-    const art = h("canvas", { "aria-hidden": "true" });
-    const card = h("a", { class: "card", href: "#" + g.id, style: "--c: var(" + g.color + "); text-decoration:none; color:inherit" },
-      h("div", { class: "card-art" }, art),
-      h("div", { class: "card-body" },
-        h("span", { class: "card-title" }, g.title),
-        h("span", { class: "card-desc" }, g.desc),
-        h("span", { class: "card-meta" }, ...g.tags.map(t => h("span", { class: "chip" }, t)))));
-    document.getElementById(g.kind === "solo" ? "grid-solo" : "grid-duo").append(card);
-    g.artEl = art;
-  }
-  redrawArt();
+const PLAYERS = [["tous", "Tous"], ["solo", "Solo"], ["deux", "À deux"], ["ligne", "En ligne"]];
+const GENRES = ["Arcade", "Réflexion", "Mémoire", "Adresse", "Sport", "Mots et calcul", "3D"];
+const filt = { q: "", players: store.get("f-players", "tous"), genre: store.get("f-genre", "Tous") };
+const NUMBERS = ["Zéro","Un","Deux","Trois","Quatre","Cinq","Six","Sept","Huit","Neuf","Dix","Onze","Douze","Treize","Quatorze","Quinze","Seize","Dix-sept","Dix-huit","Dix-neuf","Vingt"];
+const norm = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function matches(g, genre) {
+  if (filt.players !== "tous" && !g.players.includes(filt.players)) return false;
+  const ge = genre === undefined ? filt.genre : genre;
+  if (ge === "3D" && g.dim !== "3D") return false;
+  if (ge !== "Tous" && ge !== "3D" && g.genre !== ge) return false;
+  if (filt.q && !norm(g.title + " " + g.desc + " " + g.genre + " " + (g.tags || []).join(" ")).includes(norm(filt.q))) return false;
+  return true;
 }
-function redrawArt() { GAMES.forEach(g => drawArt(g.artEl, g.art)); }
+function cardFor(g) {
+  if (g.cardEl) return g.cardEl;
+  const art = h("canvas", { "aria-hidden": "true" });
+  const tags = (g.tags || []).slice(0, 3);
+  g.cardEl = h("a", { class: "card", href: "#" + g.id, style: "--c: var(" + (g.color || "--sky") + "); text-decoration:none; color:inherit" },
+    h("div", { class: "card-art" }, art, g.dim === "3D" ? h("span", { class: "dim-badge" }, "3D") : null),
+    h("div", { class: "card-body" },
+      h("span", { class: "card-title" }, g.title),
+      h("span", { class: "card-desc" }, g.desc),
+      h("span", { class: "card-meta" }, ...tags.map(t => h("span", { class: "chip" }, t)))));
+  g.artEl = art; drawArt(art, g.art, g);
+  return g.cardEl;
+}
+function renderGenres() {
+  const box = document.getElementById("f-genres"); box.textContent = "";
+  ["Tous", ...GENRES].forEach(ge => {
+    const n = GAMES.filter(g => matches(g, ge)).length;
+    if (ge !== "Tous" && ge !== filt.genre && !GAMES.some(g => ge === "3D" ? g.dim === "3D" : g.genre === ge)) return;
+    const b = h("button", { type: "button", "aria-pressed": String(ge === filt.genre) }, ge, h("small", {}, String(n)));
+    b.addEventListener("click", () => { filt.genre = ge; store.set("f-genre", ge); renderHome(); });
+    box.append(b);
+  });
+}
+function renderHome() {
+  const grid = document.getElementById("grid-all");
+  const list = GAMES.filter(g => matches(g));
+  grid.textContent = "";
+  list.forEach(g => grid.append(cardFor(g)));
+  const n = GAMES.length;
+  document.getElementById("game-count").textContent = n <= 20 ? NUMBERS[n] : String(n);
+  document.getElementById("result-count").textContent = list.length === n ? n + " jeux" : list.length + " jeu" + (list.length > 1 ? "x" : "") + " sur " + n + (list.length ? "" : ". Essaie une autre catégorie.");
+  renderGenres();
+}
+let homeTimer = null;
+function scheduleHome() { clearTimeout(homeTimer); homeTimer = setTimeout(renderHome, 0); }
+function buildHome() {
+  document.getElementById("f-players").append(seg(PLAYERS, filt.players, (v) => { filt.players = v; store.set("f-players", v); renderHome(); }));
+  const q = document.getElementById("f-search");
+  q.addEventListener("input", () => { filt.q = q.value.trim(); renderHome(); });
+  renderHome();
+}
+function register(g) {
+  if (GAMES.some(x => x.id === g.id)) return;
+  g.players = g.players || ["solo"]; g.genre = g.genre || "Arcade"; g.dim = g.dim || "2D";
+  GAMES.push(g); scheduleHome();
+  if (location.hash === "#" + g.id) route();
+}
+function redrawArt() { GAMES.forEach(g => { if (g.artEl) drawArt(g.artEl, g.art, g); }); }
 function route() {
   if (cleanup) { cleanup(); cleanup = null; }
   stageEl.innerHTML = "";
@@ -1278,7 +1361,7 @@ function route() {
   cleanup = g.mount(stageEl);
   window.scrollTo(0, 0);
 }
-window.SDJ = { h, seg, stat, store, tok, rr, route: () => route(), games: GAMES };
+window.SDJ = { h, seg, stat, store, tok, rr, makeCanvas, overlay, GAME_KEYS, route: () => route(), register, games: GAMES };
 buildHome();
 window.addEventListener("hashchange", route);
 if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", redrawArt);
@@ -1287,6 +1370,7 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(redrawArt)
 route();
 })();
 </script>
+<script src="games/lot1.js"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
