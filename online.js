@@ -29,12 +29,18 @@ function makeApi(cfg) {
         if (/registered|exists/i.test(error.message)) throw new Error("Ce pseudo est déjà pris.");
         throw err(error, "Inscription impossible.");
       }
-      const { data } = await sb.auth.getSession();
-      if (!data.session) throw new Error("Compte créé, mais la connexion a échoué. Vérifie que la confirmation par e-mail est désactivée dans Supabase.");
+      let { data } = await sb.auth.getSession();
+      if (!data.session) {
+        const r = await sb.auth.signInWithPassword({ email: emailOf(pseudo), password });
+        if (r.error || !r.data.session) throw new Error("Compte créé, mais la connexion a échoué. Le site n'est pas encore complètement réglé : réessaie un peu plus tard.");
+      }
     },
     async signIn(pseudo, password) {
       const { error } = await sb.auth.signInWithPassword({ email: emailOf(pseudo), password });
-      if (error) throw new Error("Pseudo ou mot de passe incorrect.");
+      if (error) {
+        if (/not confirmed/i.test(error.message)) throw new Error("Ce compte n'est pas activé. Le site n'est pas encore complètement réglé : réessaie un peu plus tard.");
+        throw new Error("Pseudo ou mot de passe incorrect.");
+      }
     },
     async signOut() { await sb.auth.signOut(); },
     async createMatch(id, game, state) {
