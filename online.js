@@ -80,6 +80,82 @@ function makeApi(cfg) {
       const { data } = await q;
       return data || [];
     },
+    async findPseudo(pseudo) {
+      const { data } = await sb.from("profiles").select("id,pseudo").ilike("pseudo", pseudo.replace(/[%_\\]/g, "\\$&")).maybeSingle();
+      return data;
+    },
+    async social() {
+      const me = await uid();
+      const [a, b] = await Promise.all([
+        sb.from("amis").select("de,a,status").or("de.eq." + me + ",a.eq." + me),
+        sb.from("blocages").select("bloque").eq("qui", me)]);
+      return { links: a.data || [], blocked: (b.data || []).map(r => r.bloque) };
+    },
+    async askFriend(id) {
+      const me = await uid();
+      const { error } = await sb.from("amis").insert({ de: me, a: id });
+      if (error) throw fail(error, "Demande impossible.");
+    },
+    async acceptFriend(id) {
+      const me = await uid();
+      const { error } = await sb.from("amis").update({ status: "ami" }).eq("de", id).eq("a", me);
+      if (error) throw fail(error, "Impossible d'accepter.");
+    },
+    async removeFriend(id) {
+      const me = await uid();
+      const { error } = await sb.from("amis").delete().or("and(de.eq." + me + ",a.eq." + id + "),and(de.eq." + id + ",a.eq." + me + ")");
+      if (error) throw fail(error, "Impossible de retirer.");
+    },
+    async block(id) {
+      const me = await uid();
+      const { error } = await sb.from("blocages").insert({ qui: me, bloque: id });
+      if (error && !/duplicate/i.test(error.message)) throw fail(error, "Impossible de bloquer.");
+    },
+    async unblock(id) {
+      const me = await uid();
+      await sb.from("blocages").delete().eq("qui", me).eq("bloque", id);
+    },
+    async report(id, raison, messageId, extrait) {
+      const me = await uid();
+      const { error } = await sb.from("signalements").insert({ qui: me, vise: id, raison, message_id: messageId || null, extrait: extrait || null });
+      if (error) throw fail(error, "Signalement impossible.");
+    },
+    async messages(id) {
+      const me = await uid();
+      const { data } = await sb.from("messages").select("id,de,a,texte,created_at").or("and(de.eq." + me + ",a.eq." + id + "),and(de.eq." + id + ",a.eq." + me + ")").order("created_at", { ascending: false }).limit(80);
+      return (data || []).reverse();
+    },
+    async sendMessage(id, texte) {
+      const me = await uid();
+      const { data, error } = await sb.from("messages").insert({ de: me, a: id, texte }).select().single();
+      if (error) {
+        if (/check constraint/i.test(error.message)) throw new Error("Ce message contient un mot interdit.");
+        if (/row-level/i.test(error.message)) throw new Error("Tu ne peux écrire qu'à tes amis.");
+        throw fail(error, "Message non envoyé.");
+      }
+      return data;
+    },
+    watchMessages(cb) {
+      const ch = sb.channel("msgs-" + Math.random().toString(36).slice(2))
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (p) => cb(p.new))
+        .subscribe();
+      return () => sb.removeChannel(ch);
+    },
+    async partyMsgs(id) {
+      const { data } = await sb.from("partie_msgs").select("id,de,code,created_at").eq("partie", id).order("created_at", { ascending: false }).limit(6);
+      return (data || []).reverse();
+    },
+    async sendPartyMsg(id, code) {
+      const me = await uid();
+      const { error } = await sb.from("partie_msgs").insert({ partie: id, de: me, code });
+      if (error) throw fail(error, "Message non envoyé.");
+    },
+    watchPartyMsgs(id, cb) {
+      const ch = sb.channel("pmsgs-" + id)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "partie_msgs", filter: "partie=eq." + id }, (p) => cb(p.new))
+        .subscribe();
+      return () => sb.removeChannel(ch);
+    },
     async leaderboard() {
       const { data } = await sb.from("profiles").select("id,pseudo,wins,losses,draws").order("wins", { ascending: false }).limit(10);
       return data || [];
@@ -269,7 +345,10 @@ SDJ.refreshHome && SDJ.refreshHome();
 
 function header() {
   slot.textContent = "";
-  slot.append(me ? h("a", { href: "#en-ligne", class: "acct-link" }, "Connecté : " + txt(me.pseudo)) : h("a", { href: "#compte", class: "acct-link" }, "Se connecter ou créer un compte"));
+  if (!me) { slot.append(h("a", { href: "#compte", class: "acct-link" }, "Se connecter ou créer un compte")); return; }
+  const n = pendingCount();
+  slot.append(h("a", { href: "#en-ligne", class: "acct-link" }, "Connecté : " + txt(me.pseudo)), " ",
+    h("a", { href: "#amis", class: "acct-link" }, "Amis", n ? h("span", { class: "badge", "aria-label": n + " demande(s)" }, String(n)) : null));
 }
 function homeShelf() {
   const shelf = document.getElementById("shelf-online");
@@ -284,7 +363,7 @@ function homeShelf() {
   const foot = document.getElementById("foot");
   if (foot) foot.textContent = "Les records solo restent sur cet appareil. Les victoires en ligne comptent dans le classement.";
 }
-async function refreshMe() { try { me = await api.getUser(); } catch (e) { me = null; } header(); homeShelf(); }
+async function refreshMe() { try { me = await api.getUser(); } catch (e) { me = null; } if (me) await loadSocial(); header(); homeShelf(); }
 
 /* Page compte */
 function mountCompte(stage) {
@@ -405,6 +484,7 @@ function mountPartie(stage, code) {
   const seats = h("div", { class: "seats" }), boardBox = h("div", { class: "board-box" });
   const status = h("div", { class: "status", "aria-live": "polite" }, "Chargement de la partie…"), actions = h("div", { class: "bar" });
   stage.append(seats, boardBox, status, actions);
+  let chat = null;
   const mySeat = () => party.players.indexOf(me.id);
   const nameOf = (i) => txt(names[party.players[i]] || PNAME[i]);
   async function show(p) {
@@ -421,6 +501,8 @@ function mountPartie(stage, code) {
         p.game === "famille" && p.state.scores && taken ? h("b", {}, String(p.state.scores[i] || 0)) : null));
     }
     if (!r) { status.textContent = "Ce jeu n'est pas encore disponible en ligne."; return; }
+    if (seat >= 0 && !chat) { chat = partyChat(() => party, nameOf); stage.append(chat.el); }
+    if (chat) chat.players();
     const canPlay = p.status === "playing" && seat === p.turn && !sending;
     boardBox.textContent = ""; boardBox.append(board(p.game, p.state, seat, canPlay, move, nameOf));
     actions.textContent = "";
@@ -468,7 +550,205 @@ function mountPartie(stage, code) {
     show(p);
   })();
   poll = setInterval(async () => { if (party) show(await api.getParty(code)); }, 5000);
+  return () => { alive = false; clearInterval(poll); unwatch(); chat && chat.stop(); };
+}
+
+/* ---------- Amis et discussion ----------
+   Discussion libre seulement entre amis acceptés. Avec les autres joueurs d'une partie,
+   seulement des messages tout faits. Bloquer, signaler et filtre de mots partout. */
+const PRESETS = ["Salut !", "Bonne chance !", "Bien joué !", "Oups !", "Je réfléchis…", "Merci !", "Revanche ?", "GG !"];
+const BAD = /(^|[^a-z])(con|conne|connard|connasse|salop|salope|pute|putain|encule|batard|merde|nique|niquer|ntm|fdp|tg|ta gueule|pd|gouine|negre|bouffon|abruti|debile|cretin|chier|bite|couille|couilles|suce|sexe|porn|porno|fuck|shit|bitch|dick|cunt|nigger|nigga|whore|slut|kys|creve)([^a-z]|$)/;
+const badWord = (t) => BAD.test(t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e").replace(/@/g, "a").replace(/\$/g, "s"));
+let social = { links: [], blocked: [] };
+async function loadSocial() { try { social = await api.social(); } catch (e) { /* garde l'ancien */ } return social; }
+function relation(id) {
+  if (social.blocked.includes(id)) return "bloque";
+  const l = social.links.find(r => (r.de === id && r.a === me.id) || (r.a === id && r.de === me.id));
+  if (!l) return "aucun";
+  if (l.status === "ami") return "ami";
+  return l.de === me.id ? "envoye" : "recu";
+}
+const pendingCount = () => social.links.filter(r => r.a === me.id && r.status === "attente").length;
+async function befriend(id) {
+  if (relation(id) === "recu") await api.acceptFriend(id); else await api.askFriend(id);
+  await loadSocial(); header();
+}
+function reportBox(id, name, onDone, messageId, extrait) {
+  const box = h("form", { class: "report" });
+  const reasons = ["Insultes ou méchancetés", "Il me demande des infos perso", "Contenu choquant", "Il triche ou gâche les parties", "Autre"];
+  const sel = h("select", { class: "game-select", "aria-label": "Raison" }); reasons.forEach(r => sel.append(h("option", { value: r }, r)));
+  const msg = h("small", { class: "game-help" }, "Le signalement est envoyé à l'équipe du site. " + txt(name) + " ne saura pas que c'est toi.");
+  const go = h("button", { class: "btn", type: "submit" }, "Envoyer le signalement");
+  box.append(h("b", {}, "Signaler " + txt(name)), sel, msg, h("div", { class: "bar" }, go, h("button", { class: "btn ghost", type: "button", onclick: () => box.remove() }, "Annuler")));
+  box.addEventListener("submit", async (e) => {
+    e.preventDefault(); go.disabled = true;
+    try { await api.report(id, sel.value, messageId, extrait); box.textContent = ""; box.append(h("b", {}, "Merci, c'est signalé."), h("small", { class: "game-help" }, "Tu peux aussi le bloquer pour ne plus jamais le croiser dans les messages.")); onDone && onDone(); }
+    catch (ex) { msg.textContent = ex.message; go.disabled = false; }
+  });
+  return box;
+}
+/* Actions sur un joueur : ami, bloquer, signaler */
+function playerActions(id, name, after) {
+  const wrap = h("div", { class: "pactions" }), out = h("div", {});
+  function draw() {
+    wrap.textContent = "";
+    const rel = relation(id);
+    const lbl = { aucun: "Ajouter en ami", envoye: "Demande envoyée", recu: "Accepter en ami", ami: "Ami ✓", bloque: "Bloqué" }[rel];
+    const fb = h("button", { class: "btn ghost small", type: "button" }, lbl);
+    fb.disabled = rel === "envoye" || rel === "ami" || rel === "bloque";
+    fb.addEventListener("click", async () => { fb.disabled = true; try { await befriend(id); } catch (e) { out.textContent = e.message; } draw(); after && after(); });
+    const bb = h("button", { class: "btn ghost small", type: "button" }, rel === "bloque" ? "Débloquer" : "Bloquer");
+    bb.addEventListener("click", async () => { bb.disabled = true; if (rel === "bloque") await api.unblock(id); else await api.block(id); await loadSocial(); header(); draw(); after && after(); });
+    const rb = h("button", { class: "btn ghost small", type: "button" }, "Signaler");
+    rb.addEventListener("click", () => { out.textContent = ""; out.append(reportBox(id, name)); });
+    wrap.append(...[h("span", { class: "pname" }, txt(name)), fb, rel === "ami" ? h("a", { class: "btn ghost small", href: "#discussion-" + id }, "Discuter") : null, bb, rb].filter(Boolean));
+  }
+  draw();
+  return h("div", { class: "pblock" }, wrap, out);
+}
+
+function mountAmis(stage) {
+  if (!me) { location.hash = "compte"; return; }
+  let alive = true, timer = null;
+  const msg = h("div", { class: "status", "aria-live": "polite" });
+  const input = h("input", { id: "f-ami", type: "text", maxlength: "16", placeholder: "Pseudo de ton ami", autocomplete: "off", class: "text-in" });
+  const form = h("form", { class: "join" }, input, h("button", { class: "btn", type: "submit" }, "Envoyer une demande"));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); const p = input.value.trim(); msg.textContent = "";
+    if (!PSEUDO_RE.test(p)) { msg.textContent = "Ce pseudo n'est pas valide."; return; }
+    try {
+      const u = await api.findPseudo(p);
+      if (!u) { msg.textContent = "Personne ne s'appelle " + p + "."; return; }
+      if (u.id === me.id) { msg.textContent = "C'est toi !"; return; }
+      await loadSocial();
+      const rel = relation(u.id);
+      if (rel === "ami") msg.textContent = u.pseudo + " est déjà ton ami.";
+      else if (rel === "envoye") msg.textContent = "Tu as déjà envoyé une demande à " + u.pseudo + ".";
+      else if (rel === "bloque") msg.textContent = "Tu as bloqué " + u.pseudo + ". Débloque-le d'abord, en bas de la page.";
+      else { await befriend(u.id); msg.textContent = rel === "recu" ? "Vous êtes maintenant amis !" : "Demande envoyée à " + u.pseudo + "."; input.value = ""; }
+      draw();
+    } catch (ex) { msg.textContent = /row-level/i.test(ex.message) ? "Impossible d'envoyer une demande à ce joueur." : ex.message; }
+  });
+  const incoming = h("div", { class: "list" }), friends = h("div", { class: "list" }), sent = h("div", { class: "list" }), blocked = h("div", { class: "list" });
+  async function draw() {
+    clearTimeout(timer); if (!alive) return;
+    await loadSocial(); header();
+    const ids = social.links.map(r => r.de === me.id ? r.a : r.de).concat(social.blocked);
+    const names = await api.pseudos(ids);
+    const nm = (id) => txt(names[id] || "Joueur");
+    incoming.textContent = ""; friends.textContent = ""; sent.textContent = ""; blocked.textContent = "";
+    social.links.forEach(r => {
+      const other = r.de === me.id ? r.a : r.de;
+      if (social.blocked.includes(other)) return;
+      if (r.status === "ami") friends.append(h("div", { class: "row" }, h("b", {}, nm(other)), h("span", { class: "bar" },
+        h("a", { class: "btn small", href: "#discussion-" + other }, "Discuter"),
+        h("button", { class: "btn ghost small", type: "button", onclick: async () => { await api.removeFriend(other); draw(); } }, "Retirer"),
+        h("button", { class: "btn ghost small", type: "button", onclick: async () => { await api.block(other); draw(); } }, "Bloquer"))));
+      else if (r.a === me.id) incoming.append(h("div", { class: "row" }, h("b", {}, nm(other)), h("span", { class: "bar" },
+        h("button", { class: "btn small", type: "button", onclick: async () => { await api.acceptFriend(other); draw(); } }, "Accepter"),
+        h("button", { class: "btn ghost small", type: "button", onclick: async () => { await api.removeFriend(other); draw(); } }, "Refuser"),
+        h("button", { class: "btn ghost small", type: "button", onclick: async () => { await api.block(other); draw(); } }, "Bloquer"))));
+      else sent.append(h("div", { class: "row" }, h("span", {}, nm(other) + " n'a pas encore répondu"),
+        h("button", { class: "btn ghost small", type: "button", onclick: async () => { await api.removeFriend(other); draw(); } }, "Annuler")));
+    });
+    social.blocked.forEach(id => blocked.append(h("div", { class: "row" }, h("span", {}, nm(id)),
+      h("button", { class: "btn ghost small", type: "button", onclick: async () => { await api.unblock(id); draw(); } }, "Débloquer"))));
+    if (!incoming.childElementCount) incoming.append(h("p", { class: "empty" }, "Aucune demande pour l'instant."));
+    if (!friends.childElementCount) friends.append(h("p", { class: "empty" }, "Pas encore d'amis. Envoie une demande avec leur pseudo, ou ajoute quelqu'un pendant une partie."));
+    if (!sent.childElementCount) sent.append(h("p", { class: "empty" }, "Rien en attente."));
+    if (!blocked.childElementCount) blocked.append(h("p", { class: "empty" }, "Personne n'est bloqué."));
+    timer = setTimeout(draw, 15000);
+  }
+  stage.append(
+    h("div", { class: "panel" }, h("h3", {}, "Ajouter un ami"), form, msg,
+      h("small", { class: "game-help" }, "Tu ne peux écrire librement qu'à tes amis. N'ajoute que des gens que tu connais, et ne donne jamais ton nom, ton adresse ou ton école.")),
+    h("div", { class: "panel" }, h("h3", {}, "Demandes reçues"), incoming),
+    h("div", { class: "panel" }, h("h3", {}, "Mes amis"), friends),
+    h("div", { class: "panel" }, h("h3", {}, "Demandes envoyées"), sent),
+    h("div", { class: "panel" }, h("h3", {}, "Joueurs bloqués"), blocked));
+  draw();
+  return () => { alive = false; clearTimeout(timer); };
+}
+
+function mountDiscussion(stage, otherId) {
+  if (!me) { location.hash = "compte"; return; }
+  let alive = true, poll = null, name = "ton ami", lastSig = "";
+  const list = h("div", { class: "chat", "aria-live": "polite" });
+  const note = h("div", { class: "status" });
+  const input = h("input", { id: "f-msg", type: "text", maxlength: "300", placeholder: "Écris un message…", autocomplete: "off", class: "text-in" });
+  const send = h("button", { class: "btn", type: "submit" }, "Envoyer");
+  const form = h("form", { class: "chat-form" }, input, send);
+  const extra = h("div", {});
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); const t = input.value.trim(); if (!t) return;
+    if (badWord(t)) { note.textContent = "Ce message contient un mot interdit. Reste gentil 🙂"; return; }
+    send.disabled = true;
+    try { await api.sendMessage(otherId, t); input.value = ""; note.textContent = ""; await draw(); }
+    catch (ex) { note.textContent = ex.message; }
+    send.disabled = false; input.focus();
+  });
+  async function draw() {
+    if (!alive) return;
+    const rel = relation(otherId);
+    const msgs = await api.messages(otherId);
+    const sig = msgs.map(m => m.id).join() + rel;
+    if (sig === lastSig) return; lastSig = sig;
+    list.textContent = "";
+    if (!msgs.length) list.append(h("p", { class: "empty" }, "Dis bonjour à " + txt(name) + " !"));
+    msgs.forEach(m => {
+      const mine = m.de === me.id;
+      const b = h("div", { class: "bubble" + (mine ? " mine" : "") }, h("span", {}, txt(m.texte)));
+      if (!mine) b.append(h("button", { class: "flag", type: "button", title: "Signaler ce message", "aria-label": "Signaler ce message", onclick: () => { extra.textContent = ""; extra.append(reportBox(otherId, name, null, m.id, m.texte)); } }, "⚑"));
+      list.append(b);
+    });
+    list.scrollTop = list.scrollHeight;
+    const ok = rel === "ami";
+    input.disabled = send.disabled = !ok;
+    if (!ok) note.textContent = rel === "bloque" ? "Tu as bloqué " + txt(name) + "." : "Vous n'êtes pas (ou plus) amis : tu ne peux pas écrire à " + txt(name) + ".";
+  }
+  const unwatch = api.watchMessages((m) => { if (m.de === otherId || m.a === otherId) { lastSig = ""; draw(); } });
+  (async () => {
+    await loadSocial();
+    const names = await api.pseudos([otherId]); name = names[otherId] || name;
+    document.getElementById("game-title").textContent = "Discussion avec " + txt(name);
+    stage.append(list, form, note, playerActions(otherId, name, () => { lastSig = ""; draw(); }), extra,
+      h("div", { class: "bar" }, h("a", { class: "btn ghost", href: "#amis" }, "Retour à mes amis")),
+      h("small", { class: "game-help" }, "Les gros mots sont bloqués. Si quelqu'un est méchant ou te demande des infos perso, signale-le et bloque-le."));
+    draw();
+  })();
+  poll = setInterval(() => draw(), 4000);
   return () => { alive = false; clearInterval(poll); unwatch(); };
+}
+
+/* Messages tout faits dans une partie */
+function partyChat(party, nameOf) {
+  const feed = h("div", { class: "pfeed", "aria-live": "polite" });
+  const btns = h("div", { class: "presets" });
+  let last = 0, alive = true, sig = "";
+  PRESETS.forEach((t, i) => btns.append(h("button", { class: "btn ghost small", type: "button", onclick: async () => {
+    if (Date.now() - last < 2000) return; last = Date.now();
+    try { await api.sendPartyMsg(party().id, i); draw(); } catch (e) { /* ignore */ }
+  } }, t)));
+  async function draw() {
+    if (!alive) return;
+    const msgs = (await api.partyMsgs(party().id)).filter(m => !social.blocked.includes(m.de));
+    const s = msgs.map(m => m.id).join(); if (s === sig) return; sig = s;
+    feed.textContent = "";
+    msgs.forEach(m => { const seat = party().players.indexOf(m.de); feed.append(h("div", { class: "pmsg" }, seat >= 0 ? dot(seat) : null, h("b", {}, seat >= 0 ? nameOf(seat) : "?"), " " + (PRESETS[m.code] || ""))); });
+  }
+  const others = h("details", { class: "players-box" }, h("summary", {}, "Les joueurs : ajouter en ami, bloquer ou signaler"));
+  let drawnFor = "";
+  function players() {
+    const p = party(), key = p.players.join();
+    if (key === drawnFor) return; drawnFor = key;
+    others.querySelectorAll(".pblock").forEach(e => e.remove());
+    p.players.forEach((id, i) => { if (id !== me.id) others.append(playerActions(id, nameOf(i))); });
+    others.hidden = p.players.length < 2;
+  }
+  const unwatch = api.watchPartyMsgs(party().id, () => draw());
+  const timer = setInterval(draw, 5000);
+  loadSocial().then(draw);
+  return { el: h("div", { class: "pchat" }, feed, btns, others), draw, players, stop() { alive = false; clearInterval(timer); unwatch(); } };
 }
 
 document.head.append(h("style", {}, `
@@ -477,14 +757,36 @@ document.head.append(h("style", {}, `
 .seat.now { border-color: var(--hard); box-shadow: 3px 3px 0 var(--hard); }
 .seat.you span { font-weight: 700; }
 .game-select { font: inherit; padding: 8px 12px; border: 2px solid var(--hard); border-radius: 10px; background: var(--surface); color: var(--ink); }
+.text-in { font: inherit; padding: 10px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); min-width: 0; }
+.btn.small { padding: 5px 10px; font-size: .85rem; }
+.badge { display: inline-block; min-width: 1.3em; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: var(--coral); color: #fff; font-size: .78rem; text-align: center; }
+.chat { width: 100%; max-width: 560px; height: min(55vh, 420px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--bg); border: 2px solid var(--line); border-radius: 12px; }
+.bubble { align-self: flex-start; max-width: 80%; display: flex; gap: 6px; align-items: flex-start; padding: 7px 11px; border-radius: 14px 14px 14px 4px; background: var(--surface); border: 2px solid var(--line); overflow-wrap: anywhere; }
+.bubble.mine { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: color-mix(in srgb, var(--teal) 22%, var(--surface)); }
+.bubble .flag { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: .8rem; }
+.chat-form { display: flex; gap: 8px; width: 100%; max-width: 560px; }
+.chat-form input { flex: 1; min-width: 0; }
+.report { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 560px; padding: 12px; border: 2px solid var(--hard); border-radius: 12px; background: var(--surface); }
+.pblock { width: 100%; max-width: 560px; }
+.pactions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pactions .pname { font-weight: 700; margin-right: 4px; }
+.pchat { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 8px; border-top: 2px solid var(--line); padding-top: 12px; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.pfeed { display: flex; flex-direction: column; gap: 4px; min-height: 1.5em; }
+.pmsg { display: flex; gap: 6px; align-items: center; }
+.players-box summary { cursor: pointer; color: var(--muted); }
+.players-box .pblock { margin-top: 8px; }
 .board-col { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
 `));
 
 window.SDJ_ROUTES = {
   "compte": { title: "Ton compte", help: "Un compte te permet de jouer en ligne et d'apparaître au classement.", mount: mountCompte },
   "en-ligne": { title: "Salon en ligne", help: "Partie rapide avec des joueurs au hasard, ou partie privée avec un code à partager.", mount: mountSalon },
-  "partie": { title: "Partie en ligne", help: "", mount: mountPartie }
+  "partie": { title: "Partie en ligne", help: "", mount: mountPartie },
+  "amis": { title: "Mes amis", help: "Ajoute des amis avec leur pseudo pour discuter avec eux.", mount: mountAmis },
+  "discussion": { title: "Discussion", help: "Seulement entre amis. Les gros mots sont bloqués.", mount: mountDiscussion }
 };
 api.onAuth(() => refreshMe());
+setInterval(async () => { if (me && !document.hidden) { await loadSocial(); header(); } }, 30000);
 refreshMe().then(() => SDJ.route());
 })();
