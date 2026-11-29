@@ -3,7 +3,7 @@
    Ne mets JAMAIS la clé service_role ici. */
 window.SDJ_CONFIG = {
   url: "https://jjsiypefztpezouudjuw.supabase.co",
-  anonKey: "",
+  anonKey: "sb_publishable_a6-fm_a6g4jKWwx3UhubbA_4AOSgLY8",
   // Les comptes n'utilisent pas d'e-mail : le pseudo est transformé en adresse interne sur ce domaine.
   emailDomain: "joueurs.poloberdino-sys.github.io"
 };
