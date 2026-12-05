@@ -18,6 +18,7 @@ function makeApi(cfg) {
     return data;
   }
   return {
+    async jeton() { const { data } = await sb.auth.getSession(); return data.session ? data.session.access_token : null; },
     async getUser() {
       const { data } = await sb.auth.getSession();
       const u = data.session && data.session.user;
@@ -336,6 +337,7 @@ if (!api) {
   api = makeApi(cfg);
 }
 let me = null;
+window.SDJ_COMPTE = { jeton: () => (api.jeton ? api.jeton() : null), pseudo: () => me && me.pseudo };
 const slot = document.getElementById("account-slot");
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join("");

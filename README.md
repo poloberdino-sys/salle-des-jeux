@@ -8,6 +8,8 @@ Site de jeux originaux, solo, à deux sur le même écran, et en ligne avec comp
 - `config.js` : adresse et clé publique du projet Supabase.
 - `supabase/schema.sql` : tables, règles d'accès et comptage des victoires.
 - `build.sh` : refabrique `index.html` après une modification de `src/jeux.html`.
+- `serveur/` : serveur perso (Node, sans dépendance) pour Volte-Face et Traîtres des Abysses en ligne, avec le vocal. Voir `serveur/README.md`.
+- `games/*-regles.js` : règles partagées entre le site (parties contre les ordis) et le serveur.
 
 ## Mise en ligne
 1. Supabase : créer un projet, coller `supabase/schema.sql` dans SQL Editor et lancer.
