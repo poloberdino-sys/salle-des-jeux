@@ -1,0 +1,9 @@
+{
+  "name": "salle-des-jeux-serveur",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Serveur perso de la Salle des Jeux : parties en ligne, vocal, classement. Aucune dépendance à installer.",
+  "main": "serveur.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node serveur.js" }
+}

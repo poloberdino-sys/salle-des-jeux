@@ -1304,7 +1304,7 @@ const home = document.getElementById("home"), view = document.getElementById("ga
 const stageEl = document.getElementById("stage");
 let cleanup = null;
 const PLAYERS = [["tous", "Tous"], ["solo", "Solo"], ["deux", "À deux"], ["groupe", "3 et +"], ["ligne", "En ligne"]];
-const GENRES = ["Arcade", "Réflexion", "Mémoire", "Adresse", "Sport", "Mots et calcul", "3D", "Créations"];
+const GENRES = ["Arcade", "Réflexion", "Cartes", "Enquête", "Mémoire", "Adresse", "Sport", "Mots et calcul", "3D", "Créations"];
 const filt = { q: "", players: store.get("f-players", "tous"), genre: store.get("f-genre", "Tous") };
 const NUMBERS = ["Zéro","Un","Deux","Trois","Quatre","Cinq","Six","Sept","Huit","Neuf","Dix","Onze","Douze","Treize","Quatorze","Quinze","Seize","Dix-sept","Dix-huit","Dix-neuf","Vingt"];
 const norm = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -1397,7 +1397,8 @@ function route() {
   document.getElementById("game-help").textContent = g.help;
   cleanup = g.mount(stageEl);
   fullBtn();
-  if (window.SDJ_ONLINE_GAMES && window.SDJ_ONLINE_GAMES.includes(g.id)) {
+  if (g.enLigneIntegre) { /* le jeu a son propre bouton En ligne */ }
+  else if (window.SDJ_ONLINE_GAMES && window.SDJ_ONLINE_GAMES.includes(g.id)) {
     stageEl.prepend(h("div", { class: "bar online-bar" },
       h("a", { class: "btn", href: "#en-ligne-" + g.id + "~prive" }, "Partie privée avec un ami"),
       h("a", { class: "btn ghost", href: "#en-ligne-" + g.id + "~rapide" }, "En ligne au hasard"),
@@ -1432,8 +1433,11 @@ setTimeout(() => {
 <script src="games/lot2.js"></script>
 <script src="games/lot3.js"></script>
 <script src="games/createur.js"></script>
-
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+<script src="games/volte-face-regles.js"></script>
+<script src="games/abysses-regles.js"></script>
+<script src="games/reseau.js"></script>
+<script src="games/volte-face.js"></script>
+<script src="games/abysses.js"></script>
 <script src="config.js"></script>
 <script src="online.js"></script>
 </body>
