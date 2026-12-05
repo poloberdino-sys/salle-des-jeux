@@ -1,4 +1,4 @@
-/* Salle des Jeux : comptes et parties en ligne de 2 à 4 joueurs (Supabase). */
+/* Salle des Jeux : comptes, amis et parties en ligne de 2 à 4 joueurs (serveur perso). */
 (function () {
 "use strict";
 const SDJ = window.SDJ;
@@ -7,169 +7,81 @@ const { h, seg, stat, tok, rr } = SDJ;
 
 /* ---------- Accès aux données ---------- */
 const PSEUDO_RE = /^[A-Za-z0-9_-]{3,16}$/;
-function makeApi(cfg) {
-  const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
-  const emailOf = (pseudo) => pseudo.toLowerCase() + "@" + cfg.emailDomain;
-  const fail = (e, fallback) => new Error((e && e.message) || fallback);
-  const slow = (p, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + " trop longue. Vérifie ta connexion internet et réessaie.")), 15000))]);
-  const uid = async () => { const { data } = await sb.auth.getSession(); return data.session && data.session.user.id; };
-  async function profile(id) {
-    const { data } = await sb.from("profiles").select("id,pseudo,wins,losses,draws").eq("id", id).maybeSingle();
-    return data;
+function makeApi(url) {
+  const CLE = "sdj:jeton";
+  const lire = () => { try { return localStorage.getItem(CLE); } catch (e) { return null; } };
+  const garder = (j) => { jeton = j; try { if (j) localStorage.setItem(CLE, j); else localStorage.removeItem(CLE); } catch (e) { /* navigation privée */ } };
+  let jeton = lire(), ws = null, ouverture = null, n = 0;
+  const attente = new Map(), authCbs = [], surTour = new Map(), surMsg = new Set(), surPmsg = new Map();
+  const changeAuth = () => authCbs.forEach(cb => setTimeout(cb, 0));
+  function connecter() {
+    if (ws && ws.readyState === 1) return Promise.resolve(ws);
+    if (ouverture) return ouverture;
+    ouverture = new Promise((res, rej) => {
+      const s = new WebSocket(url);
+      let ok = false;
+      const delai = setTimeout(() => { if (!ok) { try { s.close(); } catch (e) { /* déjà fermé */ } } }, 8000);
+      s.onopen = () => {
+        ok = true; clearTimeout(delai); ws = s; ouverture = null;
+        // Reprendre la session et les abonnements après une coupure (le serveur traite les messages dans l'ordre).
+        if (jeton) s.send(JSON.stringify({ t: "rpc", n: 0, m: "reprendre", a: [jeton] }));
+        surTour.forEach((_, id) => s.send(JSON.stringify({ t: "rpc", n: 0, m: "watchParty", a: [id] })));
+        res(s);
+      };
+      s.onmessage = (e) => {
+        let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+        if (m.t === "rep") { const p = attente.get(m.n); if (!p) return; attente.delete(m.n); if (m.err) p.rej(new Error(m.err)); else p.res(m.r); }
+        else if (m.t === "evt") {
+          if (m.k === "partie") (surTour.get(m.d.id) || new Set()).forEach(cb => cb(m.d));
+          else if (m.k === "message") surMsg.forEach(cb => cb(m.d));
+          else if (m.k === "pmsg") (surPmsg.get(m.d.partie) || new Set()).forEach(cb => cb(m.d));
+        }
+      };
+      s.onclose = () => {
+        clearTimeout(delai);
+        if (ws === s) ws = null;
+        ouverture = null;
+        attente.forEach(p => p.rej(new Error("Connexion au serveur perdue. Réessaie.")));
+        attente.clear();
+        if (!ok) rej(new Error("Le serveur de jeu ne répond pas. Réessaie plus tard."));
+        else setTimeout(() => { if (surTour.size || surMsg.size || surPmsg.size) connecter().catch(() => {}); }, 2000);
+      };
+    });
+    return ouverture;
   }
-  return {
-    async jeton() { const { data } = await sb.auth.getSession(); return data.session ? data.session.access_token : null; },
+  async function rpc(m, ...a) {
+    const s = await connecter();
+    return new Promise((res, rej) => {
+      const id = ++n;
+      attente.set(id, { res, rej });
+      s.send(JSON.stringify({ t: "rpc", n: id, m, a }));
+      setTimeout(() => { if (attente.has(id)) { attente.delete(id); rej(new Error("Le serveur ne répond pas. Réessaie.")); } }, 15000);
+    });
+  }
+  const ecouter = (map, id, cb) => { if (!map.has(id)) map.set(id, new Set()); map.get(id).add(cb); return () => { const s = map.get(id); if (s) { s.delete(cb); if (!s.size) map.delete(id); } }; };
+  const api = {
+    jeton: async () => jeton,
     async getUser() {
-      const { data } = await sb.auth.getSession();
-      const u = data.session && data.session.user;
-      if (!u) return null;
-      return (await profile(u.id)) || { id: u.id, pseudo: (u.user_metadata && u.user_metadata.pseudo) || "?", wins: 0, losses: 0, draws: 0 };
+      if (!jeton) return null;
+      const u = await rpc("reprendre", jeton);
+      if (!u) garder(null);
+      return u;
     },
-    // Ne jamais appeler Supabase directement dans ce rappel : ça bloque la connexion. On attend la fin.
-    onAuth(cb) { sb.auth.onAuthStateChange(() => setTimeout(cb, 0)); },
-    async signUp(pseudo, password) {
-      const { error } = await slow(sb.auth.signUp({ email: emailOf(pseudo), password, options: { data: { pseudo } } }), "Inscription");
-      if (error) {
-        if (/registered|exists/i.test(error.message)) throw new Error("Ce pseudo est déjà pris.");
-        throw fail(error, "Inscription impossible.");
-      }
-      let { data } = await sb.auth.getSession();
-      if (!data.session) {
-        const r = await slow(sb.auth.signInWithPassword({ email: emailOf(pseudo), password }), "Connexion");
-        if (r.error || !r.data.session) throw new Error("Compte créé, mais la connexion a échoué. Le site n'est pas encore complètement réglé : réessaie un peu plus tard.");
-      }
-    },
-    async signIn(pseudo, password) {
-      const { error } = await slow(sb.auth.signInWithPassword({ email: emailOf(pseudo), password }), "Connexion");
-      if (error) {
-        if (/not confirmed/i.test(error.message)) throw new Error("Ce compte n'est pas activé. Le site n'est pas encore complètement réglé : réessaie un peu plus tard.");
-        throw new Error("Pseudo ou mot de passe incorrect.");
-      }
-    },
-    async signOut() { await sb.auth.signOut(); },
-    async createParty(id, game, max, isPublic, state) {
-      const me = await uid();
-      const { data, error } = await sb.from("parties").insert({ id, game, host: me, players: [me], max_players: max, public: isPublic, state, turn: 0, status: "waiting", version: 0 }).select().single();
-      if (error) throw fail(error, "Impossible de créer la partie.");
-      return data;
-    },
-    async joinParty(p) {
-      const me = await uid();
-      const { data, error } = await sb.from("parties").update({ players: p.players.concat([me]) })
-        .eq("id", p.id).eq("status", "waiting").eq("players", "{" + p.players.join(",") + "}").select().maybeSingle();
-      if (error) throw fail(error, "Impossible de rejoindre.");
-      return data;
-    },
-    async getParty(id) {
-      const { data } = await sb.from("parties").select("*").eq("id", id).maybeSingle();
-      return data;
-    },
-    async updateParty(id, version, patch) {
-      const { data, error } = await sb.from("parties").update(Object.assign({}, patch, { version: version + 1, updated_at: new Date().toISOString() }))
-        .eq("id", id).eq("version", version).select().maybeSingle();
-      if (error) throw fail(error, "Coup refusé.");
-      return data;
-    },
+    onAuth(cb) { authCbs.push(cb); },
+    async signUp(pseudo, password) { const r = await rpc("inscription", pseudo, password); garder(r.jeton); changeAuth(); },
+    async signIn(pseudo, password) { const r = await rpc("connexion", pseudo, password); garder(r.jeton); changeAuth(); },
+    async signOut() { try { await rpc("deconnexion", jeton); } catch (e) { /* on oublie quand même */ } garder(null); changeAuth(); },
     watchParty(id, cb) {
-      const ch = sb.channel("partie-" + id)
-        .on("postgres_changes", { event: "UPDATE", schema: "public", table: "parties", filter: "id=eq." + id }, (p) => cb(p.new))
-        .subscribe();
-      return () => sb.removeChannel(ch);
+      const stop = ecouter(surTour, id, cb);
+      rpc("watchParty", id).catch(() => {});
+      return () => { stop(); if (!surTour.has(id)) rpc("unwatchParty", id).catch(() => {}); };
     },
-    async openParties(game) {
-      const since = new Date(Date.now() - 20 * 60 * 1000).toISOString();
-      let q = sb.from("parties").select("id,game,host,players,max_players,created_at").eq("status", "waiting").eq("public", true).gte("created_at", since).order("created_at", { ascending: true }).limit(20);
-      if (game) q = q.eq("game", game);
-      const { data } = await q;
-      return data || [];
-    },
-    async findPseudo(pseudo) {
-      const { data } = await sb.from("profiles").select("id,pseudo").ilike("pseudo", pseudo.replace(/[%_\\]/g, "\\$&")).maybeSingle();
-      return data;
-    },
-    async social() {
-      const me = await uid();
-      const [a, b] = await Promise.all([
-        sb.from("amis").select("de,a,status").or("de.eq." + me + ",a.eq." + me),
-        sb.from("blocages").select("bloque").eq("qui", me)]);
-      return { links: a.data || [], blocked: (b.data || []).map(r => r.bloque) };
-    },
-    async askFriend(id) {
-      const me = await uid();
-      const { error } = await sb.from("amis").insert({ de: me, a: id });
-      if (error) throw fail(error, "Demande impossible.");
-    },
-    async acceptFriend(id) {
-      const me = await uid();
-      const { error } = await sb.from("amis").update({ status: "ami" }).eq("de", id).eq("a", me);
-      if (error) throw fail(error, "Impossible d'accepter.");
-    },
-    async removeFriend(id) {
-      const me = await uid();
-      const { error } = await sb.from("amis").delete().or("and(de.eq." + me + ",a.eq." + id + "),and(de.eq." + id + ",a.eq." + me + ")");
-      if (error) throw fail(error, "Impossible de retirer.");
-    },
-    async block(id) {
-      const me = await uid();
-      const { error } = await sb.from("blocages").insert({ qui: me, bloque: id });
-      if (error && !/duplicate/i.test(error.message)) throw fail(error, "Impossible de bloquer.");
-    },
-    async unblock(id) {
-      const me = await uid();
-      await sb.from("blocages").delete().eq("qui", me).eq("bloque", id);
-    },
-    async report(id, raison, messageId, extrait) {
-      const me = await uid();
-      const { error } = await sb.from("signalements").insert({ qui: me, vise: id, raison, message_id: messageId || null, extrait: extrait || null });
-      if (error) throw fail(error, "Signalement impossible.");
-    },
-    async messages(id) {
-      const me = await uid();
-      const { data } = await sb.from("messages").select("id,de,a,texte,created_at").or("and(de.eq." + me + ",a.eq." + id + "),and(de.eq." + id + ",a.eq." + me + ")").order("created_at", { ascending: false }).limit(80);
-      return (data || []).reverse();
-    },
-    async sendMessage(id, texte) {
-      const me = await uid();
-      const { data, error } = await sb.from("messages").insert({ de: me, a: id, texte }).select().single();
-      if (error) {
-        if (/check constraint/i.test(error.message)) throw new Error("Ce message contient un mot interdit.");
-        if (/row-level/i.test(error.message)) throw new Error("Tu ne peux écrire qu'à tes amis.");
-        throw fail(error, "Message non envoyé.");
-      }
-      return data;
-    },
-    watchMessages(cb) {
-      const ch = sb.channel("msgs-" + Math.random().toString(36).slice(2))
-        .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (p) => cb(p.new))
-        .subscribe();
-      return () => sb.removeChannel(ch);
-    },
-    async partyMsgs(id) {
-      const { data } = await sb.from("partie_msgs").select("id,de,code,created_at").eq("partie", id).order("created_at", { ascending: false }).limit(6);
-      return (data || []).reverse();
-    },
-    async sendPartyMsg(id, code) {
-      const me = await uid();
-      const { error } = await sb.from("partie_msgs").insert({ partie: id, de: me, code });
-      if (error) throw fail(error, "Message non envoyé.");
-    },
-    watchPartyMsgs(id, cb) {
-      const ch = sb.channel("pmsgs-" + id)
-        .on("postgres_changes", { event: "INSERT", schema: "public", table: "partie_msgs", filter: "partie=eq." + id }, (p) => cb(p.new))
-        .subscribe();
-      return () => sb.removeChannel(ch);
-    },
-    async leaderboard() {
-      const { data } = await sb.from("profiles").select("id,pseudo,wins,losses,draws").order("wins", { ascending: false }).limit(10);
-      return data || [];
-    },
-    async pseudos(ids) {
-      const list = [...new Set(ids.filter(Boolean))];
-      if (!list.length) return {};
-      const { data } = await sb.from("profiles").select("id,pseudo").in("id", list);
-      const out = {}; (data || []).forEach(p => { out[p.id] = p.pseudo; }); return out;
-    }
+    watchMessages(cb) { surMsg.add(cb); connecter().catch(() => {}); return () => surMsg.delete(cb); },
+    watchPartyMsgs(id, cb) { connecter().catch(() => {}); return ecouter(surPmsg, id, cb); }
   };
+  ["createParty", "joinParty", "getParty", "updateParty", "openParties", "findPseudo", "social", "askFriend", "acceptFriend", "removeFriend",
+    "block", "unblock", "report", "messages", "sendMessage", "partyMsgs", "sendPartyMsg", "leaderboard", "pseudos"].forEach(m => { api[m] = (...a) => rpc(m, ...a); });
+  return api;
 }
 
 /* ---------- Règles des jeux en ligne (communes à tous les joueurs) ----------
@@ -333,8 +245,10 @@ function board(game, st, me, canPlay, onMove, nameOf) {
 const cfg = window.SDJ_CONFIG || {};
 let api = window.SDJ_MOCK_API || null;
 if (!api) {
-  if (!cfg.url || !cfg.anonKey || !window.supabase) { console.warn("Salle des Jeux : Supabase n'est pas configuré, le jeu en ligne reste caché."); return; }
-  api = makeApi(cfg);
+  // Le serveur perso : adresse dans config.js, ou le serveur qui a envoyé cette page.
+  const url = cfg.serveur || (/^https?:$/.test(location.protocol) && !/github\.io$/.test(location.hostname) ? (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" : "");
+  if (!url || !window.WebSocket) { console.warn("Salle des Jeux : pas de serveur de jeu, le jeu en ligne reste caché."); return; }
+  api = makeApi(url);
 }
 let me = null;
 window.SDJ_COMPTE = { jeton: () => (api.jeton ? api.jeton() : null), pseudo: () => me && me.pseudo };

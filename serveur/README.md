@@ -1,7 +1,7 @@
 # Serveur perso de la Salle des Jeux
 
-Ce serveur fait tourner les parties en ligne de **Volte-Face** et **Traîtres des Abysses** :
-salles avec code, ordis pour compléter, relais du vocal (WebRTC), historique et classement dans SQLite.
+Ce serveur remplace Supabase : il garde les **comptes**, les **amis**, la **discussion** et les **parties en ligne**
+(tous les jeux en ligne, plus **Volte-Face** et **Traîtres des Abysses** avec le vocal). Tout est rangé dans un fichier SQLite.
 Il peut aussi servir le site entier. Il n'y a **rien à installer** à part Node.js.
 
 ## 1. Lancer le serveur sur ta machine
@@ -42,9 +42,20 @@ serveur: "wss://jeux.ton-domaine.fr/ws"
 
 Puis pousse la modification sur GitHub. Si tu ouvres le site directement depuis ton serveur (https://jeux.ton-domaine.fr), il trouve le serveur tout seul.
 
+## 4. Reprendre les comptes de Supabase (une seule fois)
+
+1. Supabase > **SQL Editor** > New query : colle le contenu de `supabase/export-vers-serveur.sql`, puis **Run**.
+2. Télécharge le résultat (**Export** > **Download CSV**) et mets le fichier dans le dossier `serveur`.
+3. Arrête le serveur, puis lance : `node importer.js nom-du-fichier.csv`
+4. Relance le serveur. Chacun se reconnecte avec **son pseudo et son mot de passe habituels** (ils sont vérifiés puis rangés autrement à la première connexion). Les amis, blocages, messages, victoires et défaites sont repris.
+
+On peut relancer l'import sans risque. Une fois que tout marche, tu peux supprimer le projet Supabase.
+
 ## Bon à savoir
 
-- **Comptes** : pour l'instant, les comptes restent ceux du site (Supabase). Le serveur reconnaît un joueur connecté et prend son vrai pseudo. Les autres jouent en « invité ». Seules les parties des joueurs connectés comptent dans le classement (`/classement?jeu=volte-face`).
+- **Sauvegarde** : tout est dans `serveur/donnees.sqlite`. Copie ce fichier de temps en temps (serveur arrêté, ou avec ses fichiers `-wal` et `-shm`).
+- **Connexions** : un joueur reste connecté 60 jours sur son appareil. Les mots de passe sont rangés chiffrés (scrypt), jamais en clair.
+- **Signalements** : table `signalements_comptes` (joueurs et messages) et `signalements` dans `donnees.sqlite`. Tu peux l'ouvrir avec « DB Browser for SQLite ».
 - **Vocal** : il passe directement entre les navigateurs. Le serveur ne fait que présenter les joueurs entre eux et ne voit pas le son. Sur certains réseaux très fermés (écoles, entreprises), le vocal peut ne pas passer : il faudrait alors un relais TURN (Cloudflare en propose un), à mettre dans `config.js` sous `iceServers`.
-- **Triche** : les rôles, les éliminations, les votes et les mains de cartes sont décidés par le serveur, et chaque joueur ne reçoit que ce qu'il a le droit de voir.
-- Si ta machine est éteinte, les parties en ligne de ces deux jeux ne marchent plus ; le reste du site continue.
+- **Triche** : pour Volte-Face et Traîtres des Abysses, les rôles, les éliminations, les votes et les mains de cartes sont décidés par le serveur, et chaque joueur ne reçoit que ce qu'il a le droit de voir.
+- **Si ta machine est éteinte**, les comptes et le jeu en ligne ne marchent plus. Les jeux solo et à plusieurs sur le même écran continuent sur GitHub Pages.

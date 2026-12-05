@@ -31,27 +31,13 @@ const sqlVictoire = db.prepare("INSERT INTO victoires (pseudo, jeu, gagnees, jou
 const sqlClassement = db.prepare("SELECT pseudo, gagnees, jouees FROM victoires WHERE jeu = ? ORDER BY gagnees DESC, jouees ASC LIMIT 20");
 const sqlSignal = db.prepare("INSERT INTO signalements (quand, de, cible, salle, motif) VALUES (?, ?, ?, ?, ?)");
 
-/* ---------- Comptes du site (Supabase), lus dans ../config.js ---------- */
-let SUPA = null;
-try {
-  const cfg = fs.readFileSync(path.join(RACINE, "config.js"), "utf8");
-  const url = (cfg.match(/url:\s*"([^"]+)"/) || [])[1], cle = (cfg.match(/anonKey:\s*"([^"]+)"/) || [])[1];
-  if (url && cle) SUPA = { url, cle };
-} catch (e) { /* pas de config : seulement des invités */ }
-async function pseudoDuCompte(jeton) {
-  if (!SUPA || !jeton || typeof jeton !== "string" || jeton.length > 4000) return null;
-  try {
-    const r = await fetch(SUPA.url + "/auth/v1/user", { headers: { apikey: SUPA.cle, Authorization: "Bearer " + jeton }, signal: AbortSignal.timeout(6000) });
-    if (!r.ok) return null;
-    const u = await r.json();
-    return (u.user_metadata && u.user_metadata.pseudo) || null;
-  } catch (e) { return null; }
-}
-
 /* ---------- Filtre de mots (le même que sur le site) ---------- */
 const MAUVAIS = /(^|[^a-z])(con|conne|connard|connasse|salop|salope|pute|putain|encule|batard|merde|nique|niquer|ntm|fdp|tg|ta gueule|pd|gouine|negre|bouffon|abruti|debile|cretin|chier|bite|couille|couilles|suce|sexe|porn|porno|fuck|shit|bitch|dick|cunt|nigger|nigga|whore|slut|kys|creve)([^a-z]|$)/;
 const grossier = (t) => MAUVAIS.test(String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e").replace(/@/g, "a").replace(/\$/g, "s"));
 const PSEUDO_RE = /^[A-Za-z0-9_-]{3,16}$/;
+
+/* ---------- Comptes, amis, discussion, parties au tour par tour ---------- */
+const comptes = require("./comptes").creer(db, grossier);
 
 /* ---------- Site statique (facultatif) ---------- */
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webp": "image/webp", ".mp3": "audio/mpeg", ".ogg": "audio/ogg" };
@@ -132,20 +118,27 @@ serveur.on("upgrade", (req, socket, tete) => {
   const origine = req.headers.origin || "";
   const memeHote = origine && new URL(origine).host === req.headers.host;
   if (u.pathname !== "/ws" || (origine && !memeHote && !ORIGINES.includes(origine))) { socket.destroy(); return; }
-  wss.handleUpgrade(req, socket, tete, (ws) => wss.emit("connection", ws));
+  wss.handleUpgrade(req, socket, tete, (ws) => wss.emit("connection", ws, req));
 });
 
-wss.on("connection", (ws) => {
-  const c = { id: "j" + (prochainId++), ws, pseudo: null, compte: null, salle: null, compteur: 0, fenetre: Date.now(), chats: [] };
+wss.on("connection", (ws, req) => {
+  const ip = String((req && (req.headers["cf-connecting-ip"] || req.socket.remoteAddress)) || "?");
+  const c = { id: "j" + (prochainId++), ws, ip, pseudo: null, compte: null, compteId: null, salle: null, compteur: 0, fenetre: Date.now(), chats: [] };
   ws.on("message", async (brut) => {
     const now = Date.now();
     if (now - c.fenetre > 1000) { c.fenetre = now; c.compteur = 0; }
     if (++c.compteur > 80) return;
     let m; try { m = JSON.parse(brut); } catch (e) { return; }
     if (!m || typeof m.t !== "string") return;
+    if (m.t === "rpc") {
+      const n = m.n;
+      comptes.rpc(c, String(m.m || ""), m.a).then(r => envoyer(ws, { t: "rep", n, r: r === undefined ? null : r }),
+        (e) => { if (!e.publique) console.error("Erreur :", e); envoyer(ws, { t: "rep", n, err: e.publique ? e.message : "Erreur du serveur." }); });
+      return;
+    }
     if (m.t === "bonjour") {
-      const duCompte = await pseudoDuCompte(m.jeton);
-      if (duCompte) { c.pseudo = duCompte; c.compte = duCompte; }
+      const cpt = comptes.sessionDe(m.jeton);
+      if (cpt) { c.pseudo = cpt.pseudo; c.compte = cpt.pseudo; comptes.lier(c, cpt.id); }
       else {
         const p = String(m.pseudo || "").trim();
         if (!PSEUDO_RE.test(p) || grossier(p)) return envoyer(ws, { t: "erreur", msg: "Pseudo refusé : 3 à 16 lettres, chiffres, - ou _, sans gros mots." });
@@ -228,7 +221,7 @@ wss.on("connection", (ws) => {
       }
     }
   });
-  ws.on("close", () => quitterSalle(c));
+  ws.on("close", () => { quitterSalle(c); comptes.oublier(c); });
   ws.on("error", () => {});
 });
 
@@ -250,5 +243,4 @@ setInterval(() => { wss.clients.forEach(ws => { if (ws.readyState === 1) ws.ping
 serveur.listen(PORT, () => {
   console.log("Salle des Jeux : serveur prêt sur http://localhost:" + PORT);
   console.log("Origines acceptées : " + ORIGINES.join(", ") + " (et le site servi par ce serveur)");
-  console.log(SUPA ? "Les comptes du site sont reconnus." : "Pas de config Supabase trouvée : tout le monde joue en invité.");
 });
