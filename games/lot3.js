@@ -589,7 +589,7 @@ function mountArc(stage, opts) {
   let n = enLigne ? 1 : store.get("arc-n", 1);
   const status = h("div", { class: "status", "aria-live": "polite" }, "Chargement de la 3D…");
   const scoreBox = h("div", { class: "stats" });
-  stage.append(enLigne ? "" : h("div", { class: "bar" }, seg([[1, "1 joueur"], [2, "2"], [3, "3"], [4, "4"]], n, (v) => { n = v; store.set("arc-n", v); if (restart) restart(); })), scoreBox, status);
+  stage.append(enLigne ? "" : h("div", { class: "bar" }, seg([[1, "1 joueur"], [2, "2"], [3, "3"], [4, "4"]], n, (v) => { n = v; store.set("arc-n", v); if (restart) restart(); })), enLigne ? "" : scoreBox, status);
   let dead = false, cleanup = () => {}, restart = null;
   loadThree().then((THREE) => {
     if (dead) return;

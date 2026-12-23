@@ -430,7 +430,7 @@ function mountBowling(stage, opts) {
   let n = enLigne ? 1 : store.get("bowl-n", 1);
   const status = h("div", { class: "status", "aria-live": "polite" }, "Chargement de la 3D…");
   const table = h("div", { class: "bowl-table" });
-  stage.append(enLigne ? "" : h("div", { class: "bar" }, seg([[1, "1 joueur"], [2, "2"], [3, "3"], [4, "4"]], n, (v) => { n = v; store.set("bowl-n", v); if (window.__bowlReset) window.__bowlReset(); })), table, status);
+  stage.append(enLigne ? "" : h("div", { class: "bar" }, seg([[1, "1 joueur"], [2, "2"], [3, "3"], [4, "4"]], n, (v) => { n = v; store.set("bowl-n", v); if (window.__bowlReset) window.__bowlReset(); })), enLigne ? "" : table, status);
   loadThree().then((THREE) => {
     if (dead) return;
     const v = make3D(stage, THREE, .62); stage.insertBefore(v.box, status);
@@ -450,7 +450,7 @@ function mountBowling(stage, opts) {
     const FRAMES = 5;
     function rackPins(all) { pins.forEach((p, i) => { if (all || !p.down) { p.x = PIN_POS[i][0]; p.z = PIN_POS[i][1]; p.vx = p.vz = 0; p.tilt = 0; p.out = false; if (all) p.down = false; } p.g.visible = !p.down; p.g.position.set(p.x, 0, p.z); p.g.rotation.set(0, 0, 0); }); }
     function newGame() { player = 0; frame = 0; roll = 0; scores = Array.from({ length: n }, () => Array(FRAMES).fill(null)); frameScore = 0; rackPins(true); ready(); renderTable(); }
-    function ready() { phase = "pos"; t = 0; ball = { x: 0, z: -.5, vx: 0, vz: 0, on: false }; status.textContent = PNAME[player] + ", manche " + (frame + 1) + " sur " + FRAMES + ", lancer " + (roll + 1) + ". Clique (ou Espace) pour choisir ta position, puis ta direction."; }
+    function ready() { phase = "pos"; t = 0; ball = { x: 0, z: -.5, vx: 0, vz: 0, on: false }; status.textContent = (enLigne ? "Manche " : PNAME[player] + ", manche ") + (frame + 1) + " sur " + FRAMES + ", lancer " + (roll + 1) + ". Clique (ou Espace) pour choisir ta position, puis ta direction."; }
     function renderTable() {
       table.textContent = "";
       for (let p = 0; p < n; p++) {
