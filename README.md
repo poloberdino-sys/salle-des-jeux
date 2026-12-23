@@ -17,5 +17,5 @@ Site de jeux originaux, solo, à plusieurs sur le même écran, et en ligne avec
 3. GitHub > Settings > Pages : source « Deploy from a branch », branche `main`, dossier `/ (root)`. Ou ouvre directement le site depuis ton serveur.
 
 ## Limites connues
-- Pour les jeux au tour par tour d'avant, les coups sont vérifiés par le navigateur des joueurs : un tricheur motivé pourrait fausser une partie. Les scores, eux, ne sont comptés que par le serveur. Volte-Face et Traîtres des Abysses sont arbitrés par le serveur.
+- Pour les jeux au tour par tour d'avant, les coups sont vérifiés par le navigateur des joueurs : un tricheur motivé pourrait fausser une partie. Les scores, eux, ne sont comptés que par le serveur. Tous les jeux à salon (action, soirée, Volte-Face, Traîtres des Abysses) sont arbitrés par le serveur.
 - Pas d'e-mail : un mot de passe oublié ne peut pas être récupéré par le joueur.

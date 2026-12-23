@@ -46,6 +46,8 @@ function turnGame(id, bot) {
   };
 }
 
+S.lib.turnGame = turnGame;
+
 /* ===== Retourne-tout (8 x 8) ===== */
 const RV_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 function rvFlips(b, i, p) {
@@ -582,12 +584,12 @@ function mountEmpileur(stage) {
 }
 
 /* ===== Tir à l'arc 3D (1 à 4, chacun son tour) ===== */
-function mountArc(stage) {
-  const ARROWS = 5;
-  let n = store.get("arc-n", 1);
+function mountArc(stage, opts) {
+  const ARROWS = 5, enLigne = opts && opts.surScore;
+  let n = enLigne ? 1 : store.get("arc-n", 1);
   const status = h("div", { class: "status", "aria-live": "polite" }, "Chargement de la 3D…");
   const scoreBox = h("div", { class: "stats" });
-  stage.append(h("div", { class: "bar" }, seg([[1, "1 joueur"], [2, "2"], [3, "3"], [4, "4"]], n, (v) => { n = v; store.set("arc-n", v); if (restart) restart(); })), scoreBox, status);
+  stage.append(enLigne ? "" : h("div", { class: "bar" }, seg([[1, "1 joueur"], [2, "2"], [3, "3"], [4, "4"]], n, (v) => { n = v; store.set("arc-n", v); if (restart) restart(); })), scoreBox, status);
   let dead = false, cleanup = () => {}, restart = null;
   loadThree().then((THREE) => {
     if (dead) return;
@@ -629,7 +631,7 @@ function mountArc(stage) {
         a.position.set(0, 1.5, -1); scene.add(a);
         flying = { m: a, tx: aimX + wind * .9, ty: TY + aimY, p: 0 };
       } else if (phase === "done") {
-        if (shots.every(s => s >= ARROWS)) { reset(); return; }
+        if (shots.every(s => s >= ARROWS)) { if (!enLigne) reset(); return; }
         do { turn = (turn + 1) % n; } while (shots[turn] >= ARROWS);
         newShot();
       }
@@ -651,11 +653,12 @@ function mountArc(stage) {
         if (p >= 1) {
           const d = Math.hypot(flying.tx, flying.ty - TY), pts = d > 1.5 ? 0 : Math.min(10, 10 - Math.floor(d / .15));
           scores[turn] += pts; shots[turn]++; sEls[turn].set(scores[turn]); stuck.push(flying.m); flying = null; phase = "done";
+          if (enLigne) opts.surScore(pts);
           let msg = (pts ? pts + " point" + (pts > 1 ? "s" : "") + " !" : "À côté !");
           if (shots.every(s => s >= ARROWS)) {
             if (n === 1) { msg += " Total : " + scores[0] + "/" + ARROWS * 10 + "."; if (best("arc-best", scores[0])) msg += " Nouveau record !"; }
             else { const m = Math.max(...scores), w = scores.map((s, i) => s === m ? i : -1).filter(i => i >= 0); msg += " " + (w.length > 1 ? "Égalité !" : PNAME[w[0]] + " gagne avec " + m + " points !"); }
-            msg += " Touche pour rejouer.";
+            msg += enLigne ? " Attends que les autres finissent." : " Touche pour rejouer.";
           } else msg += " Touche pour continuer.";
           status.textContent = msg;
         }
@@ -749,4 +752,5 @@ const art = {
     desc: "Vise le centre de la cible malgré le vent. Cinq flèches chacun, chacun son tour.",
     help: "Premier appui : la visée gauche-droite s'arrête. Deuxième appui : la hauteur, et la flèche part. Le vent la pousse un peu.", mount: mountArc }
 ].forEach(S.register);
+S.lib.mountArc = mountArc;
 })();

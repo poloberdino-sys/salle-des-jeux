@@ -182,7 +182,7 @@ const RULES = {
 
 /* ---------- Plateaux ---------- */
 function board(game, st, me, canPlay, onMove, nameOf) {
-  if (RULES[game] && RULES[game].board) return RULES[game].board(st, me, canPlay, onMove, nameOf);
+  if (RULES[game] && RULES[game].board) return RULES[game].board(st, me, canPlay, onMove, nameOf, true);
   if (game === "morpion") {
     const g = h("div", { class: "ttt" });
     st.b.forEach((v, i) => { const b = h("button", { type: "button", class: (v ? (v === 1 ? "x" : "o") : "") + (st.line && st.line.includes(i) ? " win" : ""), "aria-label": "Case " + (i + 1) }, v ? (v === 1 ? "X" : "O") : ""); b.disabled = !canPlay || !!v; b.addEventListener("click", () => onMove(i)); g.append(b); });
@@ -278,7 +278,7 @@ function homeShelf() {
     h("div", { class: "online-band" },
       h("div", { class: "online-copy" },
         h("b", {}, me ? "Salut " + txt(me.pseudo) + " !" : "Crée ton compte pour jouer en ligne"),
-        h("span", {}, Object.values(RULES).map(r => r.title).join(", ") + " se jouent en ligne, de 2 à 4 joueurs selon le jeu.")),
+        h("span", {}, SDJ.games.filter(g => g.players.includes("ligne")).length + " jeux se jouent en ligne : action à plusieurs, plateau, cartes, quiz, dessin… Choisis « En ligne » dans le catalogue pour tous les voir.")),
       h("a", { class: "btn", href: me ? "#en-ligne" : "#compte" }, me ? "Aller au salon" : "Créer un compte")));
   const foot = document.getElementById("foot");
   if (foot) foot.textContent = "Les records solo restent sur cet appareil. Les victoires en ligne comptent dans le classement.";

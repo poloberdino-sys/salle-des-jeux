@@ -1,7 +1,7 @@
 # Serveur perso de la Salle des Jeux
 
 Ce serveur remplace Supabase : il garde les **comptes**, les **amis**, la **discussion** et les **parties en ligne**
-(tous les jeux en ligne, plus **Volte-Face** et **Traîtres des Abysses** avec le vocal). Tout est rangé dans un fichier SQLite.
+(tous les jeux en ligne : au tour par tour avec un compte, et en salon avec vocal et ordis pour les jeux d'action, de soirée, **Volte-Face** et **Traîtres des Abysses**). Tout est rangé dans un fichier SQLite.
 Il peut aussi servir le site entier. Il n'y a **rien à installer** à part Node.js.
 
 ## 1. Lancer le serveur sur ta machine
