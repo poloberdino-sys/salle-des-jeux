@@ -16,7 +16,9 @@ const BASE = process.env.BASE || path.join(__dirname, "donnees.sqlite");
 /* Les jeux que le serveur sait arbitrer. Mêmes fichiers que ceux du site. */
 const JEUX = {
   "volte-face": require("../games/volte-face-regles.js"),
-  "abysses": require("../games/abysses-regles.js")
+  "abysses": require("../games/abysses-regles.js"),
+  ...require("../games/action-regles.js"),
+  ...require("../games/soiree-regles.js")
 };
 
 /* ---------- Base de données ---------- */
@@ -77,7 +79,7 @@ let prochainId = 1;
 function envoyer(ws, obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
 function infoSalle(s) {
   return { t: "salle", code: s.code, jeu: s.jeu, prive: s.prive, hote: s.hote, enJeu: !!s.etat, bots: s.bots,
-    max: JEUX[s.jeu].MAX, min: JEUX[s.jeu].MIN, joueurs: [...s.membres.values()].map(m => ({ id: m.id, pseudo: m.pseudo })) };
+    max: JEUX[s.jeu].MAX, min: JEUX[s.jeu].MIN, sansOrdis: !!JEUX[s.jeu].SANS_ORDIS, joueurs: [...s.membres.values()].map(m => ({ id: m.id, pseudo: m.pseudo })) };
 }
 function diffuserSalle(s) { const info = infoSalle(s); s.membres.forEach(m => envoyer(m.ws, info)); }
 function envoyerVues(s) {
@@ -151,7 +153,7 @@ wss.on("connection", (ws, req) => {
     switch (m.t) {
       case "creer": {
         if (!JEUX[m.jeu]) return;
-        const ns = { code: nouveauCode(), jeu: m.jeu, prive: !!m.prive, hote: c.id, membres: new Map(), etat: null, bots: 0, debut: 0, enregistree: false, vuA: 0 };
+        const ns = { code: nouveauCode(), jeu: m.jeu, prive: !!m.prive || !!JEUX[m.jeu].PRIVE, hote: c.id, membres: new Map(), etat: null, bots: 0, debut: 0, enregistree: false, vuA: 0 };
         salles.set(ns.code, ns); entrer(c, ns); return;
       }
       case "rejoindre": {
@@ -161,6 +163,7 @@ wss.on("connection", (ws, req) => {
       }
       case "rapide": {
         if (!JEUX[m.jeu]) return;
+        if (JEUX[m.jeu].PRIVE) return envoyer(ws, { t: "erreur", msg: "Ce jeu se joue seulement en partie privée, avec un code." });
         const libre = [...salles.values()].find(x => x.jeu === m.jeu && !x.prive && !x.etat && x.membres.size < JEUX[x.jeu].MAX);
         if (libre) entrer(c, libre);
         else { const ns = { code: nouveauCode(), jeu: m.jeu, prive: false, hote: c.id, membres: new Map(), etat: null, bots: 0, debut: 0, enregistree: false, vuA: 0 }; salles.set(ns.code, ns); entrer(c, ns); }
@@ -170,6 +173,7 @@ wss.on("connection", (ws, req) => {
       case "bots": {
         if (!s || s.hote !== c.id || s.etat) return;
         const R = JEUX[s.jeu];
+        if (R.SANS_ORDIS) return;
         s.bots = Math.max(0, Math.min(R.MAX - s.membres.size, Number(m.n) || 0));
         diffuserSalle(s); return;
       }
@@ -183,7 +187,7 @@ wss.on("connection", (ws, req) => {
         for (let i = 0; i < nbBots; i++) joueurs.push({ id: "ordi" + i, pseudo: "Ordi " + (i + 1), bot: true });
         s.etat = R.creer(joueurs, Date.now());
         s.etat.joueurs.forEach((j, i) => { j.compte = joueurs[i] && joueurs[i].compte; });
-        s.debut = Date.now(); s.enregistree = false;
+        s.debut = Date.now(); s.enregistree = false; s.figee = false;
         diffuserSalle(s); envoyerVues(s); return;
       }
       case "retour": {
@@ -192,7 +196,9 @@ wss.on("connection", (ws, req) => {
       }
       case "jeu": {
         if (!s || !s.etat) return;
-        if (JEUX[s.jeu].action(s.etat, c.id, m.m, now) && !JEUX[s.jeu].continu) envoyerVues(s);
+        const R = JEUX[s.jeu];
+        if (R.texteDe && grossier(R.texteDe(m.m))) return envoyer(ws, { t: "erreur", msg: "Message bloqué par le filtre." });
+        if (R.action(s.etat, c.id, m.m, now) && !R.continu) envoyerVues(s);
         return;
       }
       case "rtc": {
@@ -232,10 +238,10 @@ setInterval(() => {
     if (!s.etat) return;
     const R = JEUX[s.jeu];
     const change = R.tick ? R.tick(s.etat, now) : false;
-    if (R.continu ? now - s.vuA >= 100 : change) { s.vuA = now; envoyerVues(s); }
+    if (R.continu ? !s.figee && now - s.vuA >= (R.periode || 100) - 5 : change) { s.vuA = now; envoyerVues(s); if (s.etat.fin && R.figeFin) s.figee = true; }
     if (s.etat.fin && !s.enregistree) { s.enregistree = true; enregistrer(s); }
   });
-}, 50);
+}, 25);
 
 /* Ping pour garder les connexions ouvertes à travers le tunnel. */
 setInterval(() => { wss.clients.forEach(ws => { if (ws.readyState === 1) ws.ping(); }); }, 25000);

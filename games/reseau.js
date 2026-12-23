@@ -168,7 +168,7 @@ function partieLocale(R, joueurs, ctrl) {
     const change = R.tick ? R.tick(st, Date.now()) : false;
     if (R.continu || change) pousser();
     if (!R.continu && st.version !== derniere) { derniere = st.version; pousser(); }
-  }, R.continu ? 50 : 120);
+  }, R.periode ? 25 : R.continu ? 50 : 120);
   pousser();
   return {
     envoyer(m) { if (R.action(st, "moi", m, Date.now())) pousser(); },
@@ -196,6 +196,7 @@ function ouvrirSalon(zone, opts) {
     const compte = window.SDJ_COMPTE && window.SDJ_COMPTE.pseudo && window.SDJ_COMPTE.pseudo();
     const pseudo = h("input", { type: "text", maxlength: "16", placeholder: "Ton pseudo", value: compte || store.get("pseudo-invite", "") });
     if (compte) pseudo.disabled = true;
+    const prive = !!((window.SDJ_REGLES || {})[jeu] || {}).PRIVE;
     const code = h("input", { type: "text", maxlength: "5", placeholder: "Code (5 lettres)", value: opts.code || "", style: "text-transform:uppercase" });
     const go = (premier) => {
       const p = pseudo.value.trim();
@@ -208,7 +209,7 @@ function ouvrirSalon(zone, opts) {
       compte ? h("div", {}, "Tu joues avec ton compte : ", h("b", {}, compte)) : h("div", { class: "salon-ligne" }, h("span", {}, "Pseudo :"), pseudo),
       h("div", { class: "salon-ligne" },
         h("button", { class: "btn", type: "button", onclick: () => go({ t: "creer", jeu, prive: true }) }, "Créer une partie privée"),
-        h("button", { class: "btn ghost", type: "button", onclick: () => go({ t: "rapide", jeu }) }, "Partie rapide")),
+        prive ? null : h("button", { class: "btn ghost", type: "button", onclick: () => go({ t: "rapide", jeu }) }, "Partie rapide")),
       h("div", { class: "salon-ligne" }, code, h("button", { class: "btn ghost", type: "button", onclick: () => { if (code.value.trim().length < 5) { erreur.textContent = "Le code fait 5 caractères."; return; } go({ t: "rejoindre", code: code.value.trim().toUpperCase() }); } }, "Rejoindre")),
       erreur));
     if (opts.code && (compte || store.get("pseudo-invite", ""))) go({ t: "rejoindre", code: opts.code });
@@ -246,7 +247,8 @@ function ouvrirSalon(zone, opts) {
     const lien = location.origin + location.pathname + "#salle-" + salle.code;
     const nb = salle.joueurs.length;
     const ordis = h("div", { class: "salon-ligne" });
-    if (estHote) {
+    if (salle.sansOrdis) ordis.append(h("span", { class: "game-help" }, "Ce jeu se joue entre humains, sans ordis."));
+    else if (estHote) {
       const moins = h("button", { class: "btn ghost small", type: "button", onclick: () => conn.envoyer({ t: "bots", n: salle.bots - 1 }) }, "−");
       const plus = h("button", { class: "btn ghost small", type: "button", onclick: () => conn.envoyer({ t: "bots", n: salle.bots + 1 }) }, "+");
       ordis.append(h("span", {}, "Ordis en plus :"), moins, h("b", {}, String(salle.bots)), plus);
@@ -263,7 +265,7 @@ function ouvrirSalon(zone, opts) {
       h("h3", {}, "Joueurs (" + nb + "/" + salle.max + ")"),
       h("div", { class: "salon-joueurs" }, ...salle.joueurs.map(j => h("span", { class: j.id === salle.hote ? "hote" : "" }, j.pseudo + (j.id === monId ? " (toi)" : "")))),
       ordis,
-      estHote ? h("div", { class: "salon-ligne" }, lancer, total < salle.min ? h("span", { class: "game-help" }, "Il faut " + salle.min + " joueurs au moins : ajoute des ordis.") : null)
+      estHote ? h("div", { class: "salon-ligne" }, lancer, total < salle.min ? h("span", { class: "game-help" }, "Il faut " + salle.min + " joueurs au moins : " + (salle.sansOrdis ? "invite des amis avec le code." : "ajoute des ordis.")) : null)
         : h("div", { class: "game-help" }, "L'hôte (★) lance la partie quand tout le monde est là."),
       barreVoix(voix, "Le vocal marche dès que deux joueurs ont ouvert la page."),
       chatLog, h("div", { class: "salon-ligne" }, msg, h("button", { class: "btn ghost small", type: "button", onclick: envoyerMsg }, "Envoyer")),
@@ -303,8 +305,54 @@ function ouvrirSalon(zone, opts) {
   return quitter;
 }
 
+/* ---------- Page d'un jeu qui se joue contre les ordis ou en ligne, avec les mêmes règles ---------- */
+function page(id, opts) {
+  opts = opts || {};
+  return function mount(stage) {
+    const R = window.SDJ_REGLES[id];
+    const choix = []; for (let k = R.MIN; k <= R.MAX; k++) choix.push(k);
+    let mode = R.SANS_ORDIS ? "ligne" : "ordi", n = store.get(id + "-nb", opts.defaut || Math.min(4, R.MAX)), partie = null, ctrl = null, stopSalon = null;
+    if (!choix.includes(n)) n = R.MIN;
+    const zone = h("div", { class: "salon-jeu" }), reglages = h("div", { class: "bar" });
+    function arreter() { if (partie) partie.stop(); if (ctrl) ctrl.stop(); partie = ctrl = null; if (stopSalon) stopSalon(); stopSalon = null; zone.textContent = ""; }
+    function local() {
+      arreter();
+      const joueurs = [{ id: "moi", pseudo: "Toi" }];
+      for (let i = 1; i < n; i++) joueurs.push({ id: "o" + i, pseudo: "Ordi " + i, bot: true });
+      ctrl = JEUX[id].demarrer(zone, { enLigne: false, envoyer: (m) => partie && partie.envoyer(m), rejouer: local });
+      partie = partieLocale(R, joueurs, ctrl);
+    }
+    function barre() {
+      reglages.textContent = "";
+      if (!R.SANS_ORDIS) reglages.append(S.seg([["ordi", "Contre les ordis"], ["ligne", "En ligne"]], mode, (m) => { mode = m; barre(); go(); }));
+      if (mode === "ordi") {
+        if (choix.length > 1) reglages.append(S.seg(choix.map((k, i) => [k, i ? String(k) : k + " joueurs"]), n, (x) => { n = x; store.set(id + "-nb", x); local(); }));
+        reglages.append(h("button", { class: "btn ghost", type: "button", onclick: (e) => { e.currentTarget.blur(); local(); } }, "Nouvelle partie"));
+      }
+    }
+    function go() { arreter(); if (mode === "ordi") local(); else stopSalon = ouvrirSalon(zone, { jeu: id }); }
+    barre(); stage.append(reglages, zone); go();
+    return arreter;
+  };
+}
+/* Boutons de fin de partie, les mêmes pour tous les jeux. */
+function boutonsFin(ctx) {
+  if (!ctx.enLigne) return h("div", { class: "bar" }, h("button", { class: "btn", type: "button", onclick: ctx.rejouer }, "Rejouer"));
+  if (ctx.estHote()) return h("div", { class: "bar" }, h("button", { class: "btn", type: "button", onclick: ctx.rejouer }, "Rejouer"), h("button", { class: "btn ghost", type: "button", onclick: ctx.retour }, "Retour au salon"));
+  return h("div", { class: "bar" }, h("span", { class: "game-help" }, "L'hôte (★) peut relancer une partie."));
+}
+
 /* Lien direct vers une salle : #salle-CODE */
 window.SDJ_ROUTES = Object.assign(window.SDJ_ROUTES || {}, {
+  /* #direct-<jeu> : le salon en ligne d'un jeu qui se joue aussi sur le même écran. */
+  direct: { title: "Jouer en ligne", help: "", mount(stage, id) {
+    const g = S.games.find(x => x.id === id), z = h("div", { class: "salon-jeu" });
+    if (!g || !JEUX[id]) { stage.append(h("div", { class: "status" }, "Ce jeu ne se joue pas en ligne."), h("a", { class: "btn", href: "#accueil" }, "Voir tous les jeux")); return null; }
+    document.getElementById("game-title").textContent = g.title + " en ligne";
+    document.getElementById("game-help").textContent = JEUX[id].aide || g.help;
+    stage.append(z, h("div", { class: "bar" }, h("a", { class: "btn ghost small", href: "#" + id }, "Jouer sur cet écran")));
+    return ouvrirSalon(z, { jeu: id });
+  } },
   salle: { title: "Partie en ligne", help: "Entre ton pseudo pour rejoindre la partie.", mount(stage, code) {
     const z = h("div", { class: "salon-jeu" });
     stage.append(z);
@@ -314,6 +362,6 @@ window.SDJ_ROUTES = Object.assign(window.SDJ_ROUTES || {}, {
   } }
 });
 
-if (/^#salle-/.test(location.hash)) setTimeout(() => S.route(), 0);
-S.reseau = { adresse, connecter, creerVoix, barreVoix, partieLocale, ouvrirSalon, jeux: JEUX };
+if (/^#(salle|direct)-/.test(location.hash)) setTimeout(() => S.route(), 0);
+S.reseau = { adresse, connecter, creerVoix, barreVoix, partieLocale, ouvrirSalon, page, boutonsFin, jeux: JEUX };
 })();

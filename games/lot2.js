@@ -424,12 +424,13 @@ function mountSudoku(stage) {
 }
 
 /* ===== Bowling 3D ===== */
-function mountBowling(stage) {
+function mountBowling(stage, opts) {
   let dead = false, cleanup = () => {};
-  let n = store.get("bowl-n", 1);
+  const enLigne = opts && opts.surScore;
+  let n = enLigne ? 1 : store.get("bowl-n", 1);
   const status = h("div", { class: "status", "aria-live": "polite" }, "Chargement de la 3D…");
   const table = h("div", { class: "bowl-table" });
-  stage.append(h("div", { class: "bar" }, seg([[1, "1 joueur"], [2, "2"], [3, "3"], [4, "4"]], n, (v) => { n = v; store.set("bowl-n", v); if (window.__bowlReset) window.__bowlReset(); })), table, status);
+  stage.append(enLigne ? "" : h("div", { class: "bar" }, seg([[1, "1 joueur"], [2, "2"], [3, "3"], [4, "4"]], n, (v) => { n = v; store.set("bowl-n", v); if (window.__bowlReset) window.__bowlReset(); })), enLigne ? "" : table, status);
   loadThree().then((THREE) => {
     if (dead) return;
     const v = make3D(stage, THREE, .62); stage.insertBefore(v.box, status);
@@ -449,7 +450,7 @@ function mountBowling(stage) {
     const FRAMES = 5;
     function rackPins(all) { pins.forEach((p, i) => { if (all || !p.down) { p.x = PIN_POS[i][0]; p.z = PIN_POS[i][1]; p.vx = p.vz = 0; p.tilt = 0; p.out = false; if (all) p.down = false; } p.g.visible = !p.down; p.g.position.set(p.x, 0, p.z); p.g.rotation.set(0, 0, 0); }); }
     function newGame() { player = 0; frame = 0; roll = 0; scores = Array.from({ length: n }, () => Array(FRAMES).fill(null)); frameScore = 0; rackPins(true); ready(); renderTable(); }
-    function ready() { phase = "pos"; t = 0; ball = { x: 0, z: -.5, vx: 0, vz: 0, on: false }; status.textContent = PNAME[player] + ", manche " + (frame + 1) + " sur " + FRAMES + ", lancer " + (roll + 1) + ". Clique (ou Espace) pour choisir ta position, puis ta direction."; }
+    function ready() { phase = "pos"; t = 0; ball = { x: 0, z: -.5, vx: 0, vz: 0, on: false }; status.textContent = (enLigne ? "Manche " : PNAME[player] + ", manche ") + (frame + 1) + " sur " + FRAMES + ", lancer " + (roll + 1) + ". Clique (ou Espace) pour choisir ta position, puis ta direction."; }
     function renderTable() {
       table.textContent = "";
       for (let p = 0; p < n; p++) {
@@ -462,7 +463,7 @@ function mountBowling(stage) {
     function click() {
       if (phase === "pos") { phase = "dir"; t = 0; return; }
       if (phase === "dir") { phase = "roll"; const sp = 11; ball.vx = Math.sin(aimA) * sp; ball.vz = -Math.cos(aimA) * sp; ball.on = true; return; }
-      if (phase === "end") newGame();
+      if (phase === "end" && !enLigne) newGame();
     }
     function settle() {
       const fallen = pins.filter(p => !p.down && (p.out || p.tilt > .5)).length;
@@ -473,10 +474,10 @@ function mountBowling(stage) {
       if (all && roll === 0) { msg = "STRIKE ! +5 bonus."; frameScore += 5; }
       else if (all) { msg = "SPARE ! +3 bonus."; frameScore += 3; }
       if (all || roll === 1) {
-        scores[player][frame] = frameScore; frameScore = 0; roll = 0; player++;
+        scores[player][frame] = frameScore; if (enLigne) opts.surScore(frameScore); frameScore = 0; roll = 0; player++;
         if (player >= n) { player = 0; frame++; }
         rackPins(true);
-        if (frame >= FRAMES) { phase = "end"; renderTable(); const tots = scores.map(r => r.reduce((a, b) => a + (b || 0), 0)); const m = Math.max(...tots); status.textContent = msg + " Partie finie ! " + (n > 1 ? PNAME[tots.indexOf(m)] + " gagne avec " + m + " points." : "Score : " + m + " points.") + " Clique pour rejouer."; if (n === 1 && best("bowl-best", m)) status.textContent += " Nouveau record !"; return; }
+        if (frame >= FRAMES) { phase = "end"; renderTable(); const tots = scores.map(r => r.reduce((a, b) => a + (b || 0), 0)); const m = Math.max(...tots); status.textContent = msg + " Partie finie ! " + (n > 1 ? PNAME[tots.indexOf(m)] + " gagne avec " + m + " points." : "Score : " + m + " points.") + (enLigne ? " Attends que les autres finissent." : " Clique pour rejouer."); if (n === 1 && best("bowl-best", m)) status.textContent += " Nouveau record !"; return; }
       } else { roll = 1; rackPins(false); }
       renderTable(); ready(); status.textContent = msg + " " + status.textContent;
     }
@@ -680,4 +681,5 @@ const art = {
     desc: "Trois tours de piste contre trois voitures pilotées par l'ordi. Sors de la route et tu ralentis.",
     help: "Flèche haut pour accélérer, bas pour freiner, gauche et droite pour tourner. Sur téléphone, la voiture accélère toute seule : utilise les boutons.", mount: mountCircuit }
 ].forEach(S.register);
+S.lib.mountBowling = mountBowling;
 })();
