@@ -1,2 +1,4 @@
 donnees.sqlite*
 port.txt
+serveur.pid
+journal.log
